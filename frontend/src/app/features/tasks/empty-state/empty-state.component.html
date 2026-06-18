@@ -1,0 +1,9 @@
+<section class="empty-state" aria-labelledby="empty-state-title">
+  <img class="empty-state__image" src="assets/svg/empty-inbox.svg" width="160" height="160" alt="">
+  <div class="empty-state__copy">
+    <h2 id="empty-state-title">Задач пока нет</h2>
+    <p>Создайте первую задачу, чтобы начать работу.</p>
+  </div>
+  <button class="btn btn-primary" type="button" (click)="createTask.emit()">+ Создать задачу</button>
+  <button class="empty-state__link" type="button" (click)="importJson.emit()">Импортировать задачи</button>
+</section>

@@ -1,0 +1,65 @@
+.delete-dialog__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(17, 17, 17, 0.34);
+}
+
+.delete-dialog {
+  width: min(420px, 100%);
+  border: 1px solid var(--pr-line);
+  border-radius: var(--pr-radius-lg);
+  background: var(--pr-white);
+  box-shadow: var(--pr-shadow-dialog);
+  padding: 28px;
+  text-align: center;
+}
+
+.delete-dialog__icon {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 16px;
+  border: 1px solid rgba(255, 92, 77, 0.32);
+  border-radius: 50%;
+  background: var(--pr-soft-error);
+  color: var(--pr-signal-red);
+}
+
+.delete-dialog__icon .icon-mask {
+  width: 28px;
+  height: 28px;
+}
+
+.delete-dialog h2 {
+  margin: 0 0 10px;
+  font-family: var(--font-heading);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.delete-dialog p {
+  max-width: 310px;
+  margin: 0 auto;
+  color: var(--pr-ink);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.delete-dialog__task {
+  margin-bottom: 4px;
+  font-weight: 800;
+}
+
+.delete-dialog__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 26px;
+}

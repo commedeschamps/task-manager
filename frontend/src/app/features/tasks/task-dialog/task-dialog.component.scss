@@ -1,0 +1,230 @@
+.task-dialog__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(17, 17, 17, 0.34);
+}
+
+.task-dialog {
+  width: min(520px, 100%);
+  max-height: min(760px, 92dvh);
+  overflow: auto;
+  border: 1px solid var(--pr-line);
+  border-radius: var(--pr-radius-lg);
+  background: var(--pr-white);
+  box-shadow: var(--pr-shadow-dialog);
+  padding: 24px;
+}
+
+.task-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.task-dialog__header h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.task-dialog__close {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #F0F2F7;
+  color: var(--pr-ink);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.task-dialog__close:hover {
+  background: #E6E9F1;
+}
+
+.task-dialog__form,
+.task-dialog__field {
+  display: grid;
+}
+
+.task-dialog__form {
+  gap: 14px;
+}
+
+.task-dialog__field {
+  gap: 7px;
+}
+
+.task-dialog__field > span {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.task-dialog__field input,
+.task-dialog__field textarea {
+  width: 100%;
+  border: 1px solid var(--pr-line);
+  border-radius: var(--pr-radius-md);
+  background: var(--pr-white);
+  color: var(--pr-ink);
+  padding: 11px 12px;
+  font-size: 14px;
+}
+
+.task-dialog__field textarea {
+  min-height: 116px;
+  resize: vertical;
+}
+
+.task-dialog__field input[readonly] {
+  color: var(--pr-ink);
+  font-family: var(--pr-font-mono);
+  background: #FAFAFB;
+}
+
+.task-dialog__error,
+.task-dialog__hint {
+  color: var(--pr-signal-red);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.task-dialog__hint {
+  color: var(--pr-muted);
+}
+
+.task-dialog__segments {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--pr-line);
+  border-radius: var(--pr-radius-md);
+  background: #F0F2F7;
+  padding: 4px;
+}
+
+.task-dialog__segment {
+  min-height: 40px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--pr-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.task-dialog__segment--active.task-dialog__segment--todo {
+  background: var(--pr-ultramarine);
+  color: var(--pr-white);
+}
+
+.task-dialog__segment--active.task-dialog__segment--progress {
+  background: var(--pr-acid-lime);
+  color: var(--pr-ink);
+}
+
+.task-dialog__segment--active.task-dialog__segment--done {
+  background: var(--pr-lavender);
+  color: var(--pr-white);
+}
+
+.task-dialog__segments--priority .task-dialog__segment--active {
+  background: var(--pr-ink);
+  color: var(--pr-white);
+}
+
+.task-dialog__priority--high.task-dialog__segment--active {
+  background: var(--pr-signal-red);
+}
+
+.task-dialog__priority--medium.task-dialog__segment--active {
+  background: var(--pr-ultramarine);
+}
+
+.task-dialog__priority--low.task-dialog__segment--active {
+  background: #5B6877;
+}
+
+.task-dialog__metadata {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--pr-line);
+  padding-top: 10px;
+  color: var(--pr-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.task-dialog__metadata time {
+  color: var(--pr-ink);
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+.task-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.task-dialog__delete {
+  margin-right: auto;
+  color: var(--pr-signal-red);
+}
+
+.task-dialog__delete:hover {
+  border-color: rgba(255, 92, 77, 0.48);
+  background: var(--pr-soft-error);
+}
+
+.task-dialog__note {
+  margin: 0;
+  color: var(--pr-muted);
+  font-size: 11px;
+}
+
+.task-dialog__note span {
+  color: var(--pr-signal-red);
+}
+
+@media (max-width: 767px) {
+  .task-dialog__backdrop {
+    align-items: end;
+    padding: 0;
+  }
+
+  .task-dialog {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: 22px 22px 0 0;
+    padding: 22px 18px max(22px, env(safe-area-inset-bottom));
+  }
+
+  .task-dialog__header h2 {
+    font-size: 24px;
+  }
+
+  .task-dialog__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .task-dialog__delete {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+}

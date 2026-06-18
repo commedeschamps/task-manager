@@ -1,0 +1,116 @@
+[
+  {
+    "id": "task-001",
+    "title": "Рефакторинг AuthService",
+    "description": "Выделить стратегию в отдельный модуль",
+    "status": "TO_DO",
+    "createdAt": "2025-05-24T09:12:00+05:00",
+    "tags": [
+      "backend"
+    ]
+  },
+  {
+    "id": "task-002",
+    "title": "Добавить фильтр по тегам",
+    "description": "Множественный выбор, поиск по тегам",
+    "status": "TO_DO",
+    "createdAt": "2025-05-24T10:04:00+05:00",
+    "tags": [
+      "frontend",
+      "ux",
+      "filters"
+    ]
+  },
+  {
+    "id": "task-003",
+    "title": "Оптимизировать запросы",
+    "description": "Сократить N+1 в списке задач",
+    "status": "TO_DO",
+    "createdAt": "2025-05-24T11:40:00+05:00",
+    "tags": [
+      "backend",
+      "performance"
+    ]
+  },
+  {
+    "id": "task-004",
+    "title": "Юнит-тесты для TaskRepo",
+    "description": "Покрыть CRUD и фильтры",
+    "status": "TO_DO",
+    "createdAt": "2025-05-24T12:18:00+05:00",
+    "tags": [
+      "tests"
+    ]
+  },
+  {
+    "id": "task-005",
+    "title": "Документация API",
+    "description": "Обновить примеры и схемы",
+    "status": "TO_DO",
+    "createdAt": "2025-05-24T13:05:00+05:00",
+    "tags": [
+      "docs"
+    ]
+  },
+  {
+    "id": "task-006",
+    "title": "Интеграция с GitHub API",
+    "description": "Подтягивать PR и статусы",
+    "status": "IN_PROGRESS",
+    "createdAt": "2025-05-23T08:33:00+05:00",
+    "tags": [
+      "api"
+    ]
+  },
+  {
+    "id": "task-007",
+    "title": "Редактор Markdown",
+    "description": "Подсветка кода, чек-листы",
+    "status": "IN_PROGRESS",
+    "createdAt": "2025-05-23T09:01:00+05:00",
+    "tags": [
+      "editor",
+      "frontend"
+    ]
+  },
+  {
+    "id": "task-008",
+    "title": "Экспорт в CSV",
+    "description": "Выбор полей и форматирование",
+    "status": "IN_PROGRESS",
+    "createdAt": "2025-05-23T10:20:00+05:00",
+    "tags": [
+      "export"
+    ]
+  },
+  {
+    "id": "task-009",
+    "title": "Настроить CI",
+    "description": "GitHub Actions workflow",
+    "status": "DONE",
+    "createdAt": "2025-05-22T18:25:00+05:00",
+    "tags": [
+      "devops"
+    ]
+  },
+  {
+    "id": "task-010",
+    "title": "Исправить баг с дедлайнами",
+    "description": "Неверный расчёт таймзоны",
+    "status": "DONE",
+    "createdAt": "2025-05-22T16:40:00+05:00",
+    "tags": [
+      "bug"
+    ]
+  },
+  {
+    "id": "task-011",
+    "title": "Добавить тёмную тему",
+    "description": "Переключатель и сохранение",
+    "status": "DONE",
+    "createdAt": "2025-05-22T14:10:00+05:00",
+    "tags": [
+      "ui"
+    ]
+  }
+]

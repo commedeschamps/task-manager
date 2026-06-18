@@ -1,0 +1,98 @@
+<div class="task-dialog__backdrop" role="presentation" (click)="cancel.emit()">
+  <section
+    class="task-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="task-dialog-title"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="task-dialog__header">
+      <h2 id="task-dialog-title">{{ task ? 'Редактирование задачи' : 'Новая задача' }}</h2>
+      <button class="task-dialog__close" type="button" aria-label="Закрыть форму" (click)="cancel.emit()">×</button>
+    </header>
+
+    <form class="task-dialog__form" [formGroup]="form" (ngSubmit)="submit()">
+      <label class="task-dialog__field">
+        <span>Название *</span>
+        <input
+          #titleInput
+          type="text"
+          formControlName="title"
+          autocomplete="off"
+          aria-describedby="title-error"
+          [attr.aria-invalid]="form.controls.title.invalid && form.controls.title.touched"
+        >
+        @if (titleError) {
+          <small id="title-error" class="task-dialog__error">{{ titleError }}</small>
+        }
+      </label>
+
+      <label class="task-dialog__field">
+        <span>Описание</span>
+        <textarea rows="5" formControlName="description"></textarea>
+      </label>
+
+      <div class="task-dialog__field">
+        <span>Статус</span>
+        <div class="task-dialog__segments" role="radiogroup" aria-label="Статус задачи">
+          @for (option of statusOptions; track option.value) {
+            <button
+              type="button"
+              class="task-dialog__segment task-dialog__segment--{{ option.tone }}"
+              [class.task-dialog__segment--active]="form.controls.status.value === option.value"
+              [attr.aria-pressed]="form.controls.status.value === option.value"
+              (click)="setStatus(option.value)"
+            >
+              {{ option.label }}
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="task-dialog__field">
+        <span>Приоритет</span>
+        <div class="task-dialog__segments task-dialog__segments--priority" role="radiogroup" aria-label="Приоритет задачи">
+          @for (option of priorityOptions; track option.value) {
+            <button
+              type="button"
+              class="task-dialog__segment task-dialog__priority task-dialog__priority--{{ option.value.toLowerCase() }}"
+              [class.task-dialog__segment--active]="form.controls.priority.value === option.value"
+              [attr.aria-pressed]="form.controls.priority.value === option.value"
+              (click)="setPriority(option.value)"
+            >
+              {{ option.label }}
+            </button>
+          }
+        </div>
+      </div>
+
+      <label class="task-dialog__field">
+        <span>Дата выполнения</span>
+        <input type="date" formControlName="dueDate" aria-describedby="due-date-hint">
+        <small id="due-date-hint" class="task-dialog__hint">{{ dueDateHint() }}</small>
+      </label>
+
+      @if (task) {
+        <div class="task-dialog__metadata">
+          <span>Создано</span>
+          <time [attr.datetime]="task.createdAt">{{ createdLabel() }}</time>
+        </div>
+      }
+
+      <footer class="task-dialog__actions">
+        @if (task) {
+          <button class="btn task-dialog__delete" type="button" (click)="deleteTask.emit(task)" aria-label="Удалить задачу">
+            <span class="icon-mask icon-mask--trash" aria-hidden="true"></span>
+            Удалить задачу
+          </button>
+        }
+        <button class="btn" type="button" (click)="cancel.emit()">Отмена</button>
+        <button class="btn btn-primary" type="submit">Сохранить <span aria-hidden="true">⌘↵</span></button>
+      </footer>
+
+      <p class="task-dialog__note"><span aria-hidden="true">*</span> Обязательное поле</p>
+    </form>
+  </section>
+</div>

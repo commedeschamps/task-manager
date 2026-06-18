@@ -1,0 +1,48 @@
+<section class="status-rail status-rail--{{ rail.tone }}" [attr.aria-label]="statusLabel() + ', ' + rail.tasks.length + ' задач'">
+  <aside class="status-rail__signal">
+    <span class="status-rail__label" [class.status-rail__label--long]="rail.label === 'IN PROGRESS'">{{ rail.label }}</span>
+    <strong class="status-rail__count">{{ rail.tasks.length | number:'2.0-0' }}</strong>
+    <span class="status-rail__arrow" aria-hidden="true">›</span>
+  </aside>
+
+  <div class="status-rail__lane">
+    <ul
+      class="status-rail__list"
+      [class.status-rail__list--empty]="rail.tasks.length === 0"
+      cdkDropList
+      [id]="'rail-' + rail.status"
+      [cdkDropListData]="rail.tasks"
+      [cdkDropListConnectedTo]="['rail-TO_DO', 'rail-IN_PROGRESS', 'rail-DONE']"
+      (cdkDropListDropped)="drop($event)"
+    >
+      @if (rail.tasks.length > 0) {
+        @for (task of visibleTasks(); track trackTask($index, task)) {
+          <li cdkDrag [cdkDragData]="task">
+            <app-task-row
+              [task]="task"
+              (editTask)="editTask.emit($event)"
+              (deleteTask)="deleteTask.emit($event)"
+              (toggleDone)="toggleDone.emit($event)"
+              (moveTask)="moveTask.emit({ task, status: $event })"
+            />
+          </li>
+        }
+      } @else {
+        <li class="status-rail__empty">В этом статусе пока нет задач</li>
+      }
+    </ul>
+
+    @if (rail.tasks.length > 0) {
+      @if (rail.tasks.length > 3) {
+        <button
+          class="status-rail__toggle"
+          type="button"
+          [attr.aria-expanded]="!collapsed()"
+          (click)="toggleCollapsed()"
+        >
+          {{ collapsed() ? 'Показать все ' + rail.tasks.length + ' задач' : 'Свернуть список' }}
+        </button>
+      }
+    }
+  </div>
+</section>

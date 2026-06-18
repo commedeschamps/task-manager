@@ -1,0 +1,16 @@
+<aside class="error-alert" role="alert" aria-live="assertive">
+  <div class="error-alert__icon" aria-hidden="true">
+    <span class="icon-mask icon-mask--warning"></span>
+  </div>
+  <div class="error-alert__body">
+    <strong>{{ title }}</strong>
+    <p>{{ text }}</p>
+    @if (showRetry) {
+      <button class="btn error-alert__retry" type="button" (click)="retry.emit()">
+        <span aria-hidden="true">↻</span>
+        Повторить
+      </button>
+    }
+  </div>
+  <button class="error-alert__close" type="button" aria-label="Закрыть ошибку" (click)="closeAlert.emit()">×</button>
+</aside>
