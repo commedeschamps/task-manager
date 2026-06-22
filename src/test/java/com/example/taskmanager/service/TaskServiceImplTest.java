@@ -13,11 +13,18 @@ import com.example.taskmanager.entity.Task;
 import com.example.taskmanager.entity.TaskPriority;
 import com.example.taskmanager.entity.TaskStatus;
 import com.example.taskmanager.exception.TaskNotFoundException;
+import com.example.taskmanager.exception.InvalidTaskRequestException;
 import com.example.taskmanager.repository.TaskRepository;
 import com.example.taskmanager.service.impl.TaskServiceImpl;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.List;
+import java.util.Set;
+import com.example.taskmanager.dto.BulkTaskRequest;
+import com.example.taskmanager.dto.TaskPatchRequest;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -43,6 +50,7 @@ class TaskServiceImplTest {
                 .title("Title")
                 .description("Description")
                 .dueDate(DUE_DATE)
+                .tags(Set.of("API", " backend "))
                 .build();
 
         when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> {
@@ -64,6 +72,7 @@ class TaskServiceImplTest {
         assertThat(response.getPriority()).isEqualTo(TaskPriority.MEDIUM);
         assertThat(response.getDueDate()).isEqualTo(DUE_DATE);
         assertThat(response.getId()).isEqualTo(1L);
+        assertThat(response.getTags()).containsExactlyInAnyOrder("api", "backend");
     }
 
     @Test
@@ -137,6 +146,53 @@ class TaskServiceImplTest {
     }
 
     @Test
+    void patchUpdatesStatusAndTagsWithoutReplacingOtherFields() {
+        Task existing = task(10L, TaskStatus.TO_DO);
+        TaskPatchRequest request = new TaskPatchRequest();
+        request.setStatus(TaskStatus.DONE);
+        request.setTags(Set.of("Frontend"));
+        request.setDueDate(null);
+
+        when(taskRepository.findById(10L)).thenReturn(Optional.of(existing));
+        when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        TaskResponse response = taskService.patch(10L, request);
+
+        assertThat(response.getTitle()).isEqualTo("Existing");
+        assertThat(response.getStatus()).isEqualTo(TaskStatus.DONE);
+        assertThat(response.getCompletedAt()).isNotNull();
+        assertThat(response.getTags()).containsExactly("frontend");
+        assertThat(response.getDueDate()).isNull();
+    }
+
+    @Test
+    void duplicateCreatesTodoCopyAndKeepsMetadata() {
+        Task existing = task(10L, TaskStatus.DONE);
+        existing.setTags(Set.of("api"));
+        when(taskRepository.findById(10L)).thenReturn(Optional.of(existing));
+        when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        TaskResponse response = taskService.duplicate(10L);
+
+        assertThat(response.getTitle()).isEqualTo("Existing — копия");
+        assertThat(response.getStatus()).isEqualTo(TaskStatus.TO_DO);
+        assertThat(response.getCompletedAt()).isNull();
+        assertThat(response.getTags()).containsExactly("api");
+    }
+
+    @Test
+    void duplicateKeepsTitleWithinDatabaseLimit() {
+        Task existing = task(10L, TaskStatus.TO_DO);
+        existing.setTitle("x".repeat(200));
+        when(taskRepository.findById(10L)).thenReturn(Optional.of(existing));
+        when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        TaskResponse response = taskService.duplicate(10L);
+
+        assertThat(response.getTitle()).hasSize(200).endsWith(" — копия");
+    }
+
+    @Test
     void getByIdThrowsWhenTaskDoesNotExist() {
         when(taskRepository.findById(99L)).thenReturn(Optional.empty());
 
@@ -146,23 +202,88 @@ class TaskServiceImplTest {
     }
 
     @Test
+    void getByIdMapsAllResponseFields() {
+        Task existing = task(10L, TaskStatus.DONE);
+        existing.setPriority(TaskPriority.HIGH);
+        existing.setCompletedAt(CREATED_AT.plusHours(2));
+        existing.setTags(Set.of("api", "backend"));
+        when(taskRepository.findById(10L)).thenReturn(Optional.of(existing));
+
+        TaskResponse response = taskService.getById(10L);
+
+        assertThat(response.getId()).isEqualTo(10L);
+        assertThat(response.getTitle()).isEqualTo("Existing");
+        assertThat(response.getDescription()).isEqualTo("Existing description");
+        assertThat(response.getStatus()).isEqualTo(TaskStatus.DONE);
+        assertThat(response.getPriority()).isEqualTo(TaskPriority.HIGH);
+        assertThat(response.getCreatedAt()).isEqualTo(CREATED_AT);
+        assertThat(response.getUpdatedAt()).isEqualTo(CREATED_AT);
+        assertThat(response.getDueDate()).isEqualTo(DUE_DATE);
+        assertThat(response.getCompletedAt()).isEqualTo(CREATED_AT.plusHours(2));
+        assertThat(response.getTags()).containsExactlyInAnyOrder("api", "backend");
+    }
+
+    @Test
     void deleteThrowsWhenTaskDoesNotExist() {
-        when(taskRepository.existsById(99L)).thenReturn(false);
+        when(taskRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> taskService.delete(99L))
                 .isInstanceOf(TaskNotFoundException.class)
                 .hasMessage("Task with id 99 not found");
 
-        verify(taskRepository, never()).deleteById(99L);
+        verify(taskRepository, never()).delete(any(Task.class));
     }
 
     @Test
     void deleteRemovesExistingTask() {
-        when(taskRepository.existsById(10L)).thenReturn(true);
+        Task existing = task(10L, TaskStatus.TO_DO);
+        when(taskRepository.findById(10L)).thenReturn(Optional.of(existing));
 
         taskService.delete(10L);
 
-        verify(taskRepository).deleteById(10L);
+        verify(taskRepository).delete(existing);
+    }
+
+    @Test
+    void bulkUpdateFailsWhenAnyRequestedTaskIsMissing() {
+        BulkTaskRequest request = new BulkTaskRequest();
+        request.setIds(Set.of(10L, 99L));
+        request.setStatus(TaskStatus.DONE);
+        when(taskRepository.findAllById(request.getIds())).thenReturn(List.of(task(10L, TaskStatus.TO_DO)));
+
+        assertThatThrownBy(() -> taskService.bulkUpdate(request))
+                .isInstanceOf(TaskNotFoundException.class)
+                .hasMessage("Tasks with ids [99] not found");
+
+        verify(taskRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void bulkRequestWithoutOperationIsRejected() {
+        BulkTaskRequest request = new BulkTaskRequest();
+        request.setIds(Set.of(10L));
+        when(taskRepository.findAllById(request.getIds())).thenReturn(List.of(task(10L, TaskStatus.TO_DO)));
+
+        assertThatThrownBy(() -> taskService.bulkUpdate(request))
+                .isInstanceOf(InvalidTaskRequestException.class)
+                .hasMessage("Bulk request must contain an operation");
+    }
+
+    @Test
+    void invalidDueFilterIsRejected() {
+        assertThatThrownBy(() -> taskService.getAll(
+                null, null, null, null, "tomorrow", PageRequest.of(0, 20)
+        )).isInstanceOf(InvalidTaskRequestException.class)
+                .hasMessage("Unsupported due filter: tomorrow");
+    }
+
+    @Test
+    void invalidSortPropertyIsRejected() {
+        assertThatThrownBy(() -> taskService.getAll(
+                null, null, null, null, null,
+                PageRequest.of(0, 20, Sort.by("drop table tasks"))
+        )).isInstanceOf(InvalidTaskRequestException.class)
+                .hasMessage("Unsupported sort property: drop table tasks");
     }
 
     private Task task(Long id, TaskStatus status) {

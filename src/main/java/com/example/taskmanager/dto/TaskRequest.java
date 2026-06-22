@@ -5,6 +5,8 @@ import com.example.taskmanager.entity.TaskStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -30,4 +32,8 @@ public class TaskRequest {
     private TaskPriority priority;
 
     private LocalDate dueDate;
+
+    @Size(max = 8)
+    @Builder.Default
+    private Set<@NotBlank @Size(max = 30) String> tags = new LinkedHashSet<>();
 }

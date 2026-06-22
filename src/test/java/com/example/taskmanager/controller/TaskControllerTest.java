@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,6 +19,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.taskmanager.dto.TaskRequest;
+import com.example.taskmanager.dto.TaskPatchRequest;
+import com.example.taskmanager.dto.BulkTaskRequest;
 import com.example.taskmanager.dto.TaskResponse;
 import com.example.taskmanager.entity.TaskPriority;
 import com.example.taskmanager.entity.TaskStatus;
@@ -38,6 +41,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
@@ -94,13 +98,31 @@ class TaskControllerTest {
     }
 
     @Test
+    void assignmentCompatibleTasksPathUsesTheSameCrudController() throws Exception {
+        when(taskService.getById(1L)).thenReturn(response(1L, TaskStatus.TO_DO));
+
+        mockMvc.perform(get("/tasks/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1));
+    }
+
+    @Test
+    void getByIdReturnsExistingTask() throws Exception {
+        when(taskService.getById(1L)).thenReturn(response(1L, TaskStatus.TO_DO));
+
+        mockMvc.perform(get("/api/tasks/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1));
+    }
+
+    @Test
     void getAllAcceptsStatusPaginationAndSorting() throws Exception {
         Page<TaskResponse> page = new PageImpl<>(
                 List.of(response(1L, TaskStatus.TO_DO)),
                 PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt")),
                 1
         );
-        when(taskService.getAll(eq(TaskStatus.TO_DO), any(Pageable.class))).thenReturn(page);
+        when(taskService.getAll(eq(TaskStatus.TO_DO), isNull(), isNull(), isNull(), isNull(), any(Pageable.class))).thenReturn(page);
 
         mockMvc.perform(get("/api/tasks")
                         .param("status", "TO_DO")
@@ -111,11 +133,27 @@ class TaskControllerTest {
                 .andExpect(jsonPath("$.content[0].id").value(1));
 
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(taskService).getAll(eq(TaskStatus.TO_DO), pageableCaptor.capture());
+        verify(taskService).getAll(eq(TaskStatus.TO_DO), isNull(), isNull(), isNull(), isNull(), pageableCaptor.capture());
         assertThat(pageableCaptor.getValue().getPageNumber()).isZero();
         assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(10);
         assertThat(pageableCaptor.getValue().getSort().getOrderFor("createdAt").getDirection())
                 .isEqualTo(Sort.Direction.DESC);
+    }
+
+    @Test
+    void getAllAcceptsAdvancedFilters() throws Exception {
+        Page<TaskResponse> page = new PageImpl<>(List.of(response(1L, TaskStatus.TO_DO)), PageRequest.of(0, 20), 1);
+        when(taskService.getAll(eq(TaskStatus.TO_DO), eq(TaskPriority.HIGH), eq("frontend"), eq("angular"), eq("overdue"), any(Pageable.class)))
+                .thenReturn(page);
+
+        mockMvc.perform(get("/api/tasks")
+                        .param("status", "TO_DO")
+                        .param("priority", "HIGH")
+                        .param("tag", "frontend")
+                        .param("q", "angular")
+                        .param("due", "overdue"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(1));
     }
 
     @Test
@@ -151,6 +189,20 @@ class TaskControllerTest {
                 .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
                 .andExpect(jsonPath("$.priority").value("MEDIUM"))
                 .andExpect(jsonPath("$.dueDate").value("2026-06-20"));
+    }
+
+    @Test
+    void updateMissingTaskReturnsNotFound() throws Exception {
+        when(taskService.update(eq(99L), any(TaskRequest.class))).thenThrow(new TaskNotFoundException(99L));
+
+        mockMvc.perform(put("/tasks/99")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "title": "Updated" }
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value("Task with id 99 not found"));
     }
 
     @Test
@@ -192,11 +244,87 @@ class TaskControllerTest {
     }
 
     @Test
+    void patchTaskSupportsPartialUpdate() throws Exception {
+        when(taskService.patch(eq(1L), any(TaskPatchRequest.class)))
+                .thenReturn(response(1L, TaskStatus.DONE));
+
+        mockMvc.perform(patch("/api/tasks/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "status": "DONE", "tags": ["frontend"] }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DONE"));
+    }
+
+    @Test
+    void duplicateReturnsCreatedTask() throws Exception {
+        when(taskService.duplicate(1L)).thenReturn(response(2L, TaskStatus.TO_DO));
+
+        mockMvc.perform(post("/api/tasks/1/duplicate"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(2));
+    }
+
+    @Test
+    void bulkUpdateReturnsUpdatedTasks() throws Exception {
+        when(taskService.bulkUpdate(any(BulkTaskRequest.class)))
+                .thenReturn(List.of(response(1L, TaskStatus.DONE)));
+
+        mockMvc.perform(patch("/api/tasks/bulk")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "ids": [1], "status": "DONE" }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("DONE"));
+    }
+
+    @Test
     void deleteReturnsNoContent() throws Exception {
         mockMvc.perform(delete("/api/tasks/1"))
                 .andExpect(status().isNoContent());
 
         verify(taskService).delete(1L);
+    }
+
+    @Test
+    void deleteMissingTaskReturnsNotFound() throws Exception {
+        org.mockito.Mockito.doThrow(new TaskNotFoundException(99L)).when(taskService).delete(99L);
+
+        mockMvc.perform(delete("/tasks/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    void invalidEnumReturnsBadRequestWithoutCallingService() throws Exception {
+        mockMvc.perform(post("/tasks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "title": "Task", "status": "UNKNOWN" }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"));
+
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void databaseConstraintConflictReturnsSafeErrorResponse() throws Exception {
+        when(taskService.create(any(TaskRequest.class)))
+                .thenThrow(new DataIntegrityViolationException("internal database details"));
+
+        mockMvc.perform(post("/tasks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "title": "Task" }
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.error").value("Conflict"))
+                .andExpect(jsonPath("$.message").value("Request conflicts with current data"));
     }
 
     @Test

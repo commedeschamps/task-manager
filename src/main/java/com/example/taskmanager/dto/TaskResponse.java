@@ -4,6 +4,7 @@ import com.example.taskmanager.entity.TaskPriority;
 import com.example.taskmanager.entity.TaskStatus;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -26,4 +27,5 @@ public class TaskResponse {
     private LocalDateTime updatedAt;
     private LocalDate dueDate;
     private LocalDateTime completedAt;
+    private Set<String> tags;
 }
