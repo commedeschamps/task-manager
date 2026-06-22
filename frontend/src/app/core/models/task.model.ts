@@ -11,6 +11,7 @@ export interface Task {
   updatedAt?: string;
   dueDate?: string | null;
   completedAt?: string | null;
+  tags: string[];
 }
 
 export interface CreateTaskPayload {
@@ -19,6 +20,7 @@ export interface CreateTaskPayload {
   status?: TaskStatus;
   priority?: TaskPriority;
   dueDate?: string | null;
+  tags?: string[];
 }
 
 export interface UpdateTaskPayload {
@@ -27,6 +29,16 @@ export interface UpdateTaskPayload {
   status?: TaskStatus;
   priority?: TaskPriority;
   dueDate?: string | null;
+  tags?: string[];
+}
+
+export interface BulkTaskPayload {
+  ids: string[];
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  delete?: boolean;
+  addTag?: string;
+  removeTag?: string;
 }
 
 export interface StatusRailViewModel {

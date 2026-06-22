@@ -21,7 +21,9 @@ export class TaskDialogComponent implements OnChanges, AfterViewInit {
   private readonly formBuilder = inject(FormBuilder);
 
   @Input() task: Task | null = null;
+  @Input() initialTitle = '';
   @Input() autoFocus = true;
+  @Input() isSaving = false;
   @Output() saveTask = new EventEmitter<UpdateTaskPayload>();
   @Output() cancel = new EventEmitter<void>();
   @Output() deleteTask = new EventEmitter<Task>();
@@ -45,7 +47,8 @@ export class TaskDialogComponent implements OnChanges, AfterViewInit {
     description: ['', [Validators.maxLength(2000)]],
     status: this.formBuilder.nonNullable.control<TaskStatus>('TO_DO'),
     priority: this.formBuilder.nonNullable.control<TaskPriority>('MEDIUM'),
-    dueDate: this.formBuilder.control<string | null>(null)
+    dueDate: this.formBuilder.control<string | null>(null),
+    tags: ['', [Validators.maxLength(247)]]
   });
 
   get titleError(): string {
@@ -64,11 +67,12 @@ export class TaskDialogComponent implements OnChanges, AfterViewInit {
 
   ngOnChanges(_: SimpleChanges): void {
     this.form.reset({
-      title: this.task?.title ?? '',
+      title: this.task?.title ?? this.initialTitle,
       description: this.task?.description ?? '',
       status: this.task?.status ?? 'TO_DO',
       priority: this.task?.priority ?? 'MEDIUM',
-      dueDate: this.task?.dueDate ?? null
+      dueDate: this.task?.dueDate ?? null,
+      tags: this.task?.tags.join(', ') ?? ''
     });
     queueMicrotask(() => this.focusTitle());
   }
@@ -81,7 +85,7 @@ export class TaskDialogComponent implements OnChanges, AfterViewInit {
   handleDialogKeys(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.preventDefault();
-      this.cancel.emit();
+      this.requestCancel();
     }
 
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
@@ -101,7 +105,7 @@ export class TaskDialogComponent implements OnChanges, AfterViewInit {
   submit(): void {
     this.form.markAllAsTouched();
 
-    if (this.form.invalid) {
+    if (this.form.invalid || this.tagsError()) {
       this.focusTitle();
       return;
     }
@@ -112,13 +116,40 @@ export class TaskDialogComponent implements OnChanges, AfterViewInit {
       description: value.description.trim(),
       status: value.status,
       priority: value.priority,
-      dueDate: value.dueDate || null
+      dueDate: value.dueDate || null,
+      tags: this.parseTags(value.tags)
     });
   }
 
   createdLabel(): string {
     const value = this.task?.createdAt ? new Date(this.task.createdAt) : new Date();
     return formatDate(value, 'dd.MM.yyyy, HH:mm', 'ru-RU');
+  }
+
+  updatedLabel(): string {
+    return formatDate(new Date(this.task?.updatedAt ?? this.task?.createdAt ?? new Date()), 'dd.MM.yyyy, HH:mm', 'ru-RU');
+  }
+
+  completedLabel(): string {
+    return formatDate(new Date(this.task?.completedAt ?? new Date()), 'dd.MM.yyyy, HH:mm', 'ru-RU');
+  }
+
+  tagsError(): string {
+    const tags = this.parseTags(this.form.controls.tags.value);
+    if (tags.length > 8) {
+      return 'Можно добавить не более 8 тегов.';
+    }
+    if (tags.some((tag) => tag.length > 30)) {
+      return 'Тег должен быть не длиннее 30 символов.';
+    }
+    return '';
+  }
+
+  requestCancel(): void {
+    if (this.form.dirty && !window.confirm('Закрыть без сохранения? Изменения будут потеряны.')) {
+      return;
+    }
+    this.cancel.emit();
   }
 
   dueDateHint(): string {
@@ -141,5 +172,9 @@ export class TaskDialogComponent implements OnChanges, AfterViewInit {
     }
 
     this.titleInput?.nativeElement.focus();
+  }
+
+  private parseTags(value: string): string[] {
+    return [...new Set(value.split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
   }
 }

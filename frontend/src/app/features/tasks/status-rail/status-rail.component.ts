@@ -9,6 +9,11 @@ export interface MoveTaskRequest {
   status: TaskStatus;
 }
 
+export interface SelectTaskRequest {
+  task: Task;
+  shiftKey: boolean;
+}
+
 @Component({
   selector: 'app-status-rail',
   standalone: true,
@@ -18,10 +23,14 @@ export interface MoveTaskRequest {
 })
 export class StatusRailComponent {
   @Input({ required: true }) rail!: StatusRailViewModel;
+  @Input() selectedTaskIds = new Set<string>();
+  @Input() holidayDates = new Set<string>();
   @Output() editTask = new EventEmitter<Task>();
   @Output() deleteTask = new EventEmitter<Task>();
   @Output() toggleDone = new EventEmitter<Task>();
   @Output() moveTask = new EventEmitter<MoveTaskRequest>();
+  @Output() duplicateTask = new EventEmitter<Task>();
+  @Output() selectionChange = new EventEmitter<SelectTaskRequest>();
   readonly collapsed = signal(false);
 
   visibleTasks(): Task[] {

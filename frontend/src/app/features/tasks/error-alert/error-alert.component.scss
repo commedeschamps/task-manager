@@ -5,13 +5,19 @@
   gap: 14px;
   position: fixed;
   right: 20px;
-  bottom: 20px;
+  top: 76px;
   z-index: 40;
-  border: 2px solid var(--pr-signal-red);
+  border: 1px solid rgba(255, 92, 77, 0.55);
   border-radius: var(--pr-radius-lg);
-  background: var(--pr-soft-error);
+  background: var(--pr-white);
   box-shadow: var(--pr-shadow-card);
   padding: 18px;
+  animation: error-alert-in var(--motion-slow) var(--motion-ease);
+}
+
+@keyframes error-alert-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .error-alert__icon {
@@ -69,8 +75,9 @@
 
 @media (max-width: 767px) {
   .error-alert {
+    top: 120px;
     right: 14px;
-    bottom: 88px;
+    bottom: auto;
     left: 14px;
     width: auto;
   }

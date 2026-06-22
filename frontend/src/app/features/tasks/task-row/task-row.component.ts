@@ -12,10 +12,14 @@ import { Task, TaskPriority, TaskStatus } from '../../../core/models/task.model'
 })
 export class TaskRowComponent {
   @Input({ required: true }) task!: Task;
+  @Input() selected = false;
+  @Input() holidayDates = new Set<string>();
   @Output() editTask = new EventEmitter<Task>();
   @Output() deleteTask = new EventEmitter<Task>();
   @Output() toggleDone = new EventEmitter<Task>();
   @Output() moveTask = new EventEmitter<TaskStatus>();
+  @Output() duplicateTask = new EventEmitter<Task>();
+  @Output() selectionChange = new EventEmitter<{ task: Task; shiftKey: boolean }>();
   readonly menuOpen = signal(false);
 
   edit(): void {
@@ -44,6 +48,17 @@ export class TaskRowComponent {
     event.stopPropagation();
     this.menuOpen.set(false);
     this.moveTask.emit(status);
+  }
+
+  duplicate(event: MouseEvent): void {
+    event.stopPropagation();
+    this.menuOpen.set(false);
+    this.duplicateTask.emit(this.task);
+  }
+
+  select(event: MouseEvent): void {
+    event.stopPropagation();
+    this.selectionChange.emit({ task: this.task, shiftKey: event.shiftKey });
   }
 
   handleRowKey(event: KeyboardEvent): void {
@@ -91,6 +106,18 @@ export class TaskRowComponent {
     today.setHours(0, 0, 0, 0);
     const dueDate = new Date(`${this.task.dueDate}T00:00:00`);
     return dueDate.getTime() < today.getTime();
+  }
+
+  isHoliday(): boolean {
+    return !!this.task.dueDate && this.holidayDates.has(this.task.dueDate);
+  }
+
+  isWeekend(): boolean {
+    if (!this.task.dueDate) {
+      return false;
+    }
+    const day = new Date(`${this.task.dueDate}T12:00:00`).getDay();
+    return day === 0 || day === 6;
   }
 
   priorityLabel(): string {

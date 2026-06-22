@@ -20,10 +20,14 @@
           <li cdkDrag [cdkDragData]="task">
             <app-task-row
               [task]="task"
+              [selected]="selectedTaskIds.has(task.id)"
+              [holidayDates]="holidayDates"
               (editTask)="editTask.emit($event)"
               (deleteTask)="deleteTask.emit($event)"
               (toggleDone)="toggleDone.emit($event)"
               (moveTask)="moveTask.emit({ task, status: $event })"
+              (duplicateTask)="duplicateTask.emit($event)"
+              (selectionChange)="selectionChange.emit($event)"
             />
           </li>
         }

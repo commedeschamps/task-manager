@@ -1,4 +1,4 @@
-<div class="task-dialog__backdrop" role="presentation" (click)="cancel.emit()">
+<div class="task-dialog__backdrop" role="presentation" (click)="requestCancel()">
   <section
     class="task-dialog"
     role="dialog"
@@ -10,7 +10,7 @@
   >
     <header class="task-dialog__header">
       <h2 id="task-dialog-title">{{ task ? 'Редактирование задачи' : 'Новая задача' }}</h2>
-      <button class="task-dialog__close" type="button" aria-label="Закрыть форму" (click)="cancel.emit()">×</button>
+      <button class="task-dialog__close" type="button" aria-label="Закрыть форму" (click)="requestCancel()">×</button>
     </header>
 
     <form class="task-dialog__form" [formGroup]="form" (ngSubmit)="submit()">
@@ -74,10 +74,25 @@
         <small id="due-date-hint" class="task-dialog__hint">{{ dueDateHint() }}</small>
       </label>
 
+      <label class="task-dialog__field">
+        <span>Теги</span>
+        <input type="text" formControlName="tags" placeholder="frontend, api" aria-describedby="tags-hint tags-error">
+        <small id="tags-hint" class="task-dialog__hint">До 8 тегов через запятую</small>
+        @if (tagsError()) {
+          <small id="tags-error" class="task-dialog__error">{{ tagsError() }}</small>
+        }
+      </label>
+
       @if (task) {
         <div class="task-dialog__metadata">
           <span>Создано</span>
           <time [attr.datetime]="task.createdAt">{{ createdLabel() }}</time>
+          <span>Обновлено</span>
+          <time [attr.datetime]="task.updatedAt || task.createdAt">{{ updatedLabel() }}</time>
+          @if (task.completedAt) {
+            <span>Завершено</span>
+            <time [attr.datetime]="task.completedAt">{{ completedLabel() }}</time>
+          }
         </div>
       }
 
@@ -88,8 +103,8 @@
             Удалить задачу
           </button>
         }
-        <button class="btn" type="button" (click)="cancel.emit()">Отмена</button>
-        <button class="btn btn-primary" type="submit">Сохранить <span aria-hidden="true">⌘↵</span></button>
+        <button class="btn" type="button" (click)="requestCancel()">Отмена</button>
+        <button class="btn btn-primary" type="submit" [disabled]="isSaving || !!tagsError()">{{ isSaving ? 'Сохранение...' : 'Сохранить' }} <span aria-hidden="true">⌘↵</span></button>
       </footer>
 
       <p class="task-dialog__note"><span aria-hidden="true">*</span> Обязательное поле</p>

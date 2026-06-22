@@ -7,6 +7,13 @@
   (click)="edit()"
   (keydown)="handleRowKey($event)"
 >
+  <input
+    class="task-row__select"
+    type="checkbox"
+    [checked]="selected"
+    [attr.aria-label]="'Выбрать задачу ' + task.title"
+    (click)="select($event)"
+  >
   <span class="task-row__drag" aria-hidden="true">⋮⋮</span>
 
   <button
@@ -26,6 +33,9 @@
   <div class="task-row__title-wrap">
     <h3 class="task-row__title">{{ task.title }}</h3>
     <span class="task-row__priority task-row__priority--{{ task.priority.toLowerCase() }}">{{ priorityLabel() }}</span>
+    @for (tag of task.tags; track tag) {
+      <span class="task-row__tag">{{ tag }}</span>
+    }
   </div>
 
   <p class="task-row__description" [class.task-row__description--empty]="!task.description">{{ task.description || 'Без описания' }}</p>
@@ -33,6 +43,11 @@
   <div class="task-row__date">
     @if (isOverdue()) {
       <span class="task-row__overdue">Просрочено</span>
+    }
+    @if (isHoliday()) {
+      <span class="task-row__date-badge task-row__date-badge--holiday">Holiday</span>
+    } @else if (isWeekend()) {
+      <span class="task-row__date-badge task-row__date-badge--weekend">Weekend</span>
     }
     <time [attr.datetime]="task.dueDate || task.createdAt" [attr.title]="dateTitle()">
       {{ dateLabel() }}
@@ -52,6 +67,7 @@
   @if (menuOpen()) {
     <div class="task-row__popover task-menu" role="menu" (click)="$event.stopPropagation()">
       <button type="button" role="menuitem" (click)="edit()">Редактировать</button>
+      <button type="button" role="menuitem" (click)="duplicate($event)">Дублировать</button>
       <button type="button" role="menuitem" (click)="move('TO_DO', $event)">В “К выполнению”</button>
       <button type="button" role="menuitem" (click)="move('IN_PROGRESS', $event)">В “В работе”</button>
       <button type="button" role="menuitem" (click)="move('DONE', $event)">В “Завершено”</button>

@@ -6,7 +6,9 @@ import { FormsModule } from '@angular/forms';
 import {
   LucideActivity,
   LucideCalendar,
+  LucideCalendarDays,
   LucideCheckCircle2,
+  LucideCloudSun,
   LucideCommand,
   LucideDownload,
   LucideInbox,
@@ -16,6 +18,7 @@ import {
   LucideSettings,
   LucideSlidersHorizontal,
   LucideTrash2,
+  LucideUmbrella,
   LucideUpload,
   LucideX,
   LucideZap
@@ -23,22 +26,25 @@ import {
 import { addDays, endOfWeek, format, isBefore, isWithinInterval, parseISO, startOfToday } from 'date-fns';
 import { ru } from 'date-fns/locale';
 import { Subject, debounceTime, distinctUntilChanged, forkJoin, takeUntil } from 'rxjs';
-import { CreateTaskPayload, StatusRailViewModel, Task, TaskPriority, TaskStatus, UpdateTaskPayload } from '../../../core/models/task.model';
+import { Holiday, HolidayContext, WeatherContext } from '../../../core/models/context.model';
+import { BulkTaskPayload, CreateTaskPayload, StatusRailViewModel, Task, TaskPriority, TaskStatus, UpdateTaskPayload } from '../../../core/models/task.model';
+import { ContextService } from '../../../core/services/context.service';
 import { TaskService } from '../../../core/services/task.service';
 import { DeleteConfirmDialogComponent } from '../delete-confirm-dialog/delete-confirm-dialog.component';
 import { EmptyStateComponent } from '../empty-state/empty-state.component';
 import { ErrorAlertComponent } from '../error-alert/error-alert.component';
-import { MoveTaskRequest, StatusRailComponent } from '../status-rail/status-rail.component';
+import { MoveTaskRequest, SelectTaskRequest, StatusRailComponent } from '../status-rail/status-rail.component';
 import { TaskDialogComponent } from '../task-dialog/task-dialog.component';
 
 type ActiveView = 'tasks' | 'activity' | 'calendar' | 'filters' | 'settings';
 type FilterStatus = 'ALL' | TaskStatus;
 type FilterPriority = 'ALL' | TaskPriority;
-type DateFilter = 'ALL' | 'TODAY' | 'THIS_WEEK' | 'NO_DATE' | 'OVERDUE';
+type DateFilter = 'ALL' | 'TODAY' | 'THIS_WEEK' | 'NO_DATE' | 'OVERDUE' | 'NON_WORKING';
 type SortMode = 'createdNewest' | 'createdOldest' | 'dueDate' | 'title' | 'priority';
 type ActivityType = 'created' | 'updated' | 'deleted' | 'moved' | 'priority' | 'completed' | 'imported' | 'exported';
 type ActivityFilter = 'ALL' | 'created' | 'updated' | 'completed' | 'deleted';
-type CommandType = 'create' | 'view' | 'filter' | 'task';
+type ActivityRange = 'TODAY' | 'WEEK' | 'ALL';
+type CommandType = 'create' | 'view' | 'filter' | 'task' | 'status';
 
 interface ErrorState {
   title: string;
@@ -129,7 +135,9 @@ const SETTINGS_STORAGE_KEY = 'task-manager:settings';
     FormsModule,
     LucideActivity,
     LucideCalendar,
+    LucideCalendarDays,
     LucideCheckCircle2,
+    LucideCloudSun,
     LucideCommand,
     LucideDownload,
     LucideInbox,
@@ -139,6 +147,7 @@ const SETTINGS_STORAGE_KEY = 'task-manager:settings';
     LucideSettings,
     LucideSlidersHorizontal,
     LucideTrash2,
+    LucideUmbrella,
     LucideUpload,
     LucideX,
     LucideZap,
@@ -153,6 +162,7 @@ const SETTINGS_STORAGE_KEY = 'task-manager:settings';
 })
 export class TaskBoardComponent implements OnInit, OnDestroy {
   private readonly taskService = inject(TaskService);
+  private readonly contextService = inject(ContextService);
   private successTimer?: ReturnType<typeof setTimeout>;
   private readonly destroy$ = new Subject<void>();
   private readonly searchInput$ = new Subject<string>();
@@ -173,10 +183,18 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
   readonly commandValue = signal('');
   readonly commandIndex = signal(0);
   readonly searchLoading = signal(false);
+  readonly quickAddDraft = signal('');
+  readonly quickAddError = signal<string | null>(null);
+  readonly createInitialTitle = signal('');
+  readonly isSavingTask = signal(false);
   readonly statusFilter = signal<FilterStatus>('ALL');
   readonly priorityFilter = signal<FilterPriority>('ALL');
   readonly dateFilter = signal<DateFilter>('ALL');
   readonly sortMode = signal<SortMode>('createdNewest');
+  readonly selectedTagFilters = signal<Set<string>>(new Set());
+  readonly selectedTaskIds = signal<Set<string>>(new Set());
+  readonly bulkDeletePending = signal(false);
+  readonly activityRange = signal<ActivityRange>('TODAY');
   readonly activityFilter = signal<ActivityFilter>('ALL');
   readonly hideDone = signal(this.loadBooleanSetting('hideDone', false));
   readonly compactMode = signal(this.loadBooleanSetting('compactMode', false));
@@ -194,6 +212,7 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
   readonly inspectorStatus = signal<TaskStatus>('TO_DO');
   readonly inspectorPriority = signal<TaskPriority>('MEDIUM');
   readonly inspectorDueDate = signal<string | null>(null);
+  readonly inspectorTags = signal('');
   readonly shortcutHelpOpen = signal(false);
   readonly deleteTarget = signal<Task | null>(null);
   readonly error = signal<ErrorState | null>(null);
@@ -203,11 +222,16 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
   readonly activities = signal<ActivityEvent[]>([]);
   readonly importPreview = signal<ImportPreview | null>(null);
   readonly lastUpdated = signal<Date | null>(null);
+  readonly weather = signal<WeatherContext | null>(null);
+  readonly holidays = signal<HolidayContext | null>(null);
+  readonly weatherLoading = signal(true);
+  readonly holidaysLoading = signal(true);
 
   readonly quickFilters: QuickFilter[] = [
     { id: 'all', label: 'Все задачи', description: 'Полный список', status: 'ALL', date: 'ALL', priority: 'ALL' },
     { id: 'today', label: 'Сегодня', description: 'Задачи с датой выполнения сегодня', status: 'ALL', date: 'TODAY', priority: 'ALL' },
     { id: 'overdue', label: 'Просрочено', description: 'Активные задачи с прошедшей датой', status: 'ALL', date: 'OVERDUE', priority: 'ALL' },
+    { id: 'non-working', label: 'Праздники/выходные', description: 'Задачи на нерабочие дни', status: 'ALL', date: 'NON_WORKING', priority: 'ALL' },
     { id: 'no-date', label: 'Без даты', description: 'Незапланированные задачи', status: 'ALL', date: 'NO_DATE', priority: 'ALL' },
     { id: 'high', label: 'Высокий приоритет', description: 'Самые важные задачи', status: 'ALL', date: 'ALL', priority: 'HIGH' },
     { id: 'progress', label: 'В работе', description: 'Задачи в процессе', status: 'IN_PROGRESS', date: 'ALL', priority: 'ALL' },
@@ -239,11 +263,16 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
         return false;
       }
 
+      const selectedTags = this.selectedTagFilters();
+      if (selectedTags.size > 0 && ![...selectedTags].every((tag) => task.tags.includes(tag))) {
+        return false;
+      }
+
       if (!query) {
         return true;
       }
 
-      return [task.title, task.description ?? ''].join(' ').toLowerCase().includes(query);
+      return [task.title, task.description ?? '', task.priority, ...task.tags].join(' ').toLowerCase().includes(query);
     });
 
     return [...filtered].sort((first, second) => this.compareTasks(first, second, sortMode));
@@ -266,6 +295,8 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
   });
 
   readonly totalCount = computed(() => this.tasks().length);
+  readonly availableTags = computed(() => [...new Set(this.tasks().flatMap((task) => task.tags))].sort((a, b) => a.localeCompare(b, 'ru')));
+  readonly selectedCount = computed(() => this.selectedTaskIds().size);
   readonly filteredCount = computed(() => this.filteredTasks().length);
   readonly isEmpty = computed(() => this.tasks().length === 0);
   readonly noResults = computed(() => !this.isEmpty() && this.filteredTasks().length === 0);
@@ -274,18 +305,50 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
   readonly todayCount = computed(() => this.tasks().filter((task) => task.dueDate === this.todayKey()).length);
   readonly overdueCount = computed(() => this.tasks().filter((task) => this.isOverdue(task)).length);
   readonly inProgressCount = computed(() => this.tasks().filter((task) => task.status === 'IN_PROGRESS').length);
+  readonly completedCount = computed(() => this.tasks().filter((task) => task.status === 'DONE').length);
   readonly completedWeekCount = computed(() => this.tasks().filter((task) => task.status === 'DONE' && this.completedThisWeek(task)).length);
   readonly highPriorityCount = computed(() => this.tasks().filter((task) => task.priority === 'HIGH').length);
+  readonly createdTodayCount = computed(() => this.tasks().filter((task) => task.createdAt.slice(0, 10) === this.todayKey()).length);
+  readonly completedTodayCount = computed(() => this.tasks().filter((task) => task.completedAt?.slice(0, 10) === this.todayKey()).length);
+  readonly holidayDateKeys = computed(() => new Set((this.holidays()?.holidays ?? []).map((holiday) => holiday.date)));
+  readonly todayHoliday = computed(() => this.holidays()?.holidays.find((holiday) => holiday.date === this.todayKey()) ?? null);
+  readonly nonWorkingCount = computed(() => this.tasks().filter((task) => this.isNonWorkingTask(task)).length);
+  readonly focusCount = computed(() => this.tasks().filter((task) => task.status !== 'DONE' && task.dueDate === this.todayKey()).length);
+  readonly outdoorWeatherRisk = computed(() => {
+    const weather = this.weather();
+    if (!weather?.available || !this.isBadWeather(weather)) {
+      return false;
+    }
 
-  readonly savedViews = computed<SavedView[]>(() => this.quickFilters.map((filter) => ({
-    ...filter,
-    count: this.countForQuickFilter(filter)
-  })));
+    const outdoorTags = new Set(['outside', 'walk', 'travel', 'shopping', 'sport']);
+    return this.tasks().some((task) => task.status !== 'DONE'
+      && task.tags.some((tag) => outdoorTags.has(tag.toLowerCase())));
+  });
+
+  readonly savedViews = computed<SavedView[]>(() => this.quickFilters
+    .filter((filter) => filter.id !== 'non-working' || this.nonWorkingCount() > 0)
+    .map((filter) => ({
+      ...filter,
+      count: this.countForQuickFilter(filter)
+    })));
 
   readonly commandResults = computed<CommandItem[]>(() => {
     const value = this.commandValue().trim();
     const needle = value.toLowerCase();
     const items: CommandItem[] = [];
+
+    if (!value) {
+      items.push({
+        id: 'create-empty',
+        type: 'create',
+        title: 'Создать новую задачу',
+        subtitle: 'Открыть полную форму',
+        run: () => {
+          this.openCreate();
+          this.closeCommandCenter();
+        }
+      });
+    }
 
     if (value) {
       const parsed = this.parseQuickAdd(value);
@@ -307,6 +370,19 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
       { view: 'filters', label: 'Фильтры' },
       { view: 'settings', label: 'Настройки' }
     ];
+
+    if (!needle || 'сбросить фильтры'.includes(needle)) {
+      items.push({
+        id: 'reset-filters',
+        type: 'filter',
+        title: 'Сбросить фильтры',
+        subtitle: 'Показать все задачи',
+        run: () => {
+          this.resetFilters();
+          this.closeCommandCenter();
+        }
+      });
+    }
 
     for (const view of views) {
       if (!needle || view.label.toLowerCase().includes(needle)) {
@@ -353,13 +429,28 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
           this.closeCommandCenter();
         }
       });
+
+      if (needle && task === matchedTasks[0]) {
+        for (const status of STATUS_META.filter((item) => item.status !== task.status)) {
+          items.push({
+            id: `task-${task.id}-status-${status.status}`,
+            type: 'status',
+            title: `Переместить «${task.title}»`,
+            subtitle: `Новый статус: ${this.statusLabel(status.status)}`,
+            run: () => {
+              this.changeStatus(task, status.status);
+              this.closeCommandCenter();
+            }
+          });
+        }
+      }
     }
 
-    return items.slice(0, 12);
+    return items.slice(0, 14);
   });
 
   readonly agendaGroups = computed<AgendaGroup[]>(() => {
-    const tasks = this.filteredTasks();
+    const tasks = [...this.tasks()].sort((first, second) => this.dateSortValue(first) - this.dateSortValue(second));
     const today = this.todayKey();
     const tomorrow = this.offsetDateKey(1);
     const groups: AgendaGroup[] = [
@@ -395,10 +486,10 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
       }
     ];
 
-    const overdue = tasks.filter((task) => this.isOverdue(task));
-    return overdue.length > 0
-      ? [{ key: 'overdue', title: 'Просрочено', subtitle: 'Требует внимания', tasks: overdue }, ...groups]
-      : groups;
+    return [
+      { key: 'overdue', title: 'Просрочено', subtitle: 'Требует внимания', tasks: tasks.filter((task) => this.isOverdue(task)) },
+      ...groups
+    ];
   });
 
   readonly visibleSettingsSummary = computed(() => [
@@ -424,19 +515,30 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
 
   readonly filteredActivities = computed(() => {
     const filter = this.activityFilter();
+    const range = this.activityRange();
+    const today = this.todayKey();
+    const weekStart = addDays(startOfToday(), -6);
+    const activities = this.activities().filter((activity) => {
+      const timestamp = parseISO(activity.timestamp);
+      if (range === 'TODAY') {
+        return format(timestamp, 'yyyy-MM-dd') === today;
+      }
+      return range === 'ALL' || timestamp >= weekStart;
+    });
 
     if (filter === 'ALL') {
-      return this.activities();
+      return activities;
     }
 
     if (filter === 'updated') {
-      return this.activities().filter((activity) => ['updated', 'moved', 'priority'].includes(activity.type));
+      return activities.filter((activity) => ['updated', 'moved', 'priority'].includes(activity.type));
     }
 
-    return this.activities().filter((activity) => activity.type === filter);
+    return activities.filter((activity) => activity.type === filter);
   });
 
   ngOnInit(): void {
+    this.restoreQueryParams();
     this.searchInput$
       .pipe(
         debounceTime(300),
@@ -446,9 +548,11 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
       .subscribe((value) => {
         this.searchQuery.set(value.trim());
         this.searchLoading.set(false);
+        this.syncQueryParams();
       });
 
     this.loadTasks();
+    this.loadContext();
   }
 
   ngOnDestroy(): void {
@@ -457,19 +561,15 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
     this.closeSuccess();
   }
 
-  isMacPlatform(): boolean {
-    return typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform);
-  }
-
-  quickActionShortcut(): string {
-    return this.isMacPlatform() ? '⌘K' : 'Ctrl K';
-  }
-
   @HostListener('window:keydown', ['$event'])
   handleGlobalKeys(event: KeyboardEvent): void {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
-      this.openCommandCenter();
+      if (this.searchDraft().trim()) {
+        this.searchInput?.nativeElement.focus();
+      } else {
+        this.openCommandCenter();
+      }
       return;
     }
 
@@ -517,10 +617,49 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
       },
       error: () => this.showError(
         'Не удалось загрузить задачи',
-        'Произошла ошибка на сервере. Попробуйте ещё раз.',
-        () => this.loadTasks()
+        'Backend недоступен или не отвечает. Проверьте запуск Spring Boot на localhost:8080.',
+        () => {
+          this.loadTasks();
+          this.loadContext();
+        }
       )
     });
+  }
+
+  loadContext(): void {
+    this.weatherLoading.set(true);
+    this.holidaysLoading.set(true);
+
+    this.contextService.getWeather(43.2389, 76.8897)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (weather) => {
+          this.weather.set(weather);
+          this.weatherLoading.set(false);
+        },
+        error: () => {
+          this.weather.set(this.weatherFallback());
+          this.weatherLoading.set(false);
+        }
+      });
+
+    this.contextService.getHolidays('KZ', new Date().getFullYear())
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (holidays) => {
+          this.holidays.set(holidays);
+          this.holidaysLoading.set(false);
+        },
+        error: () => {
+          this.holidays.set({
+            country: 'KZ',
+            year: new Date().getFullYear(),
+            available: false,
+            holidays: []
+          });
+          this.holidaysLoading.set(false);
+        }
+      });
   }
 
   onSearchInput(value: string): void {
@@ -538,6 +677,7 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
     this.searchDraft.set('');
     this.searchQuery.set('');
     this.searchLoading.set(false);
+    this.syncQueryParams();
   }
 
   handleSearchKey(event: KeyboardEvent): void {
@@ -562,18 +702,22 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
 
   setStatusFilter(status: FilterStatus): void {
     this.statusFilter.set(status);
+    this.syncQueryParams();
   }
 
   setPriorityFilter(priority: FilterPriority): void {
     this.priorityFilter.set(priority);
+    this.syncQueryParams();
   }
 
   setDateFilter(dateFilter: DateFilter): void {
     this.dateFilter.set(dateFilter);
+    this.syncQueryParams();
   }
 
   setSortMode(sortMode: SortMode): void {
     this.sortMode.set(sortMode);
+    this.syncQueryParams();
   }
 
   resetFilters(): void {
@@ -582,8 +726,10 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
     this.priorityFilter.set('ALL');
     this.dateFilter.set('ALL');
     this.sortMode.set('createdNewest');
+    this.selectedTagFilters.set(new Set());
     this.hideDone.set(false);
     this.saveBooleanSetting('hideDone', false);
+    this.syncQueryParams();
   }
 
   applyQuickFilter(filter: QuickFilter): void {
@@ -591,6 +737,7 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
     this.priorityFilter.set(filter.priority);
     this.dateFilter.set(filter.date);
     this.activeView.set('tasks');
+    this.syncQueryParams();
   }
 
   toggleSavedView(filter: QuickFilter): void {
@@ -602,6 +749,7 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
       this.statusFilter.set('ALL');
       this.priorityFilter.set('ALL');
       this.dateFilter.set('ALL');
+      this.syncQueryParams();
       return;
     }
 
@@ -614,7 +762,8 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
       && this.dateFilter() === filter.date;
   }
 
-  openCreate(): void {
+  openCreate(initialTitle = ''): void {
+    this.createInitialTitle.set(initialTitle);
     this.inspectorTask.set(null);
     this.editorTask.set(null);
   }
@@ -630,6 +779,8 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
 
   closeEditor(): void {
     this.editorTask.set(undefined);
+    this.createInitialTitle.set('');
+    this.isSavingTask.set(false);
   }
 
   openInspector(task: Task): void {
@@ -640,6 +791,7 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
     this.inspectorStatus.set(task.status);
     this.inspectorPriority.set(task.priority);
     this.inspectorDueDate.set(task.dueDate ?? null);
+    this.inspectorTags.set(task.tags.join(', '));
     queueMicrotask(() => this.inspectorTitleInput?.nativeElement.focus());
   }
 
@@ -659,7 +811,8 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
       description: this.inspectorDescription().trim(),
       status: this.inspectorStatus(),
       priority: this.inspectorPriority(),
-      dueDate: this.inspectorDueDate() || null
+      dueDate: this.inspectorDueDate() || null,
+      tags: [...new Set(this.inspectorTags().split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean))].slice(0, 8)
     }, task, false);
   }
 
@@ -671,18 +824,19 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
       return;
     }
 
+    this.isSavingTask.set(true);
     this.taskService.createTask(payload).subscribe({
       next: (created) => {
         this.tasks.update((tasks) => [created, ...tasks]);
         this.closeEditor();
         this.recordActivity('created', created.title, `Создана задача "${created.title}"`, created.id);
         this.showSuccess('Задача создана');
+        this.isSavingTask.set(false);
       },
-      error: () => this.showError(
-        'Не удалось сохранить задачу',
-        'Произошла ошибка на сервере. Попробуйте ещё раз.',
-        () => this.saveTask(payload)
-      )
+      error: () => {
+        this.isSavingTask.set(false);
+        this.showError('Не удалось сохранить задачу', 'Проверьте поля формы и попробуйте ещё раз.', () => this.saveTask(payload));
+      }
     });
   }
 
@@ -712,8 +866,111 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
   }
 
   toggleDone(task: Task): void {
-    const nextStatus = task.status === 'DONE' ? 'TO_DO' : 'DONE';
+    const nextStatus: TaskStatus = task.status === 'TO_DO' ? 'IN_PROGRESS' : 'DONE';
     this.changeStatus(task, nextStatus);
+  }
+
+  duplicateTask(task: Task): void {
+    this.taskService.duplicateTask(task.id).subscribe({
+      next: (copy) => {
+        this.tasks.update((tasks) => [copy, ...tasks]);
+        this.recordActivity('created', copy.title, `Создана копия задачи "${task.title}"`, copy.id);
+        this.showSuccess('Копия задачи создана');
+      },
+      error: () => this.showError('Не удалось дублировать задачу', 'Попробуйте ещё раз.', () => this.duplicateTask(task))
+    });
+  }
+
+  toggleTagFilter(tag: string): void {
+    this.selectedTagFilters.update((current) => {
+      const next = new Set(current);
+      next.has(tag) ? next.delete(tag) : next.add(tag);
+      return next;
+    });
+    this.syncQueryParams();
+  }
+
+  toggleTaskSelection(request: SelectTaskRequest): void {
+    const visible = this.filteredTasks();
+    const targetIndex = visible.findIndex((task) => task.id === request.task.id);
+    const selected = this.selectedTaskIds();
+    const selectedIndexes = visible
+      .map((task, index) => selected.has(task.id) ? index : -1)
+      .filter((index) => index >= 0);
+    const next = new Set(selected);
+
+    if (request.shiftKey && selectedIndexes.length > 0 && targetIndex >= 0) {
+      const anchor = selectedIndexes[selectedIndexes.length - 1];
+      for (let index = Math.min(anchor, targetIndex); index <= Math.max(anchor, targetIndex); index += 1) {
+        next.add(visible[index].id);
+      }
+    } else if (next.has(request.task.id)) {
+      next.delete(request.task.id);
+    } else {
+      next.add(request.task.id);
+    }
+    this.selectedTaskIds.set(next);
+  }
+
+  clearSelection(): void {
+    this.selectedTaskIds.set(new Set());
+  }
+
+  bulkStatus(status: string): void {
+    if (this.isStatus(status)) {
+      this.runBulkAction({ ids: [...this.selectedTaskIds()], status }, 'Статусы обновлены');
+    }
+  }
+
+  bulkPriority(priority: string): void {
+    if (this.isPriority(priority)) {
+      this.runBulkAction({ ids: [...this.selectedTaskIds()], priority }, 'Приоритеты обновлены');
+    }
+  }
+
+  bulkAddTag(value: string): void {
+    const tag = value.trim().toLowerCase();
+    if (tag && tag.length <= 30) {
+      this.runBulkAction({ ids: [...this.selectedTaskIds()], addTag: tag }, 'Тег добавлен');
+    }
+  }
+
+  confirmBulkDelete(): void {
+    const ids = [...this.selectedTaskIds()];
+    this.taskService.bulkUpdate({ ids, delete: true }).subscribe({
+      next: () => {
+        this.tasks.update((tasks) => tasks.filter((task) => !ids.includes(task.id)));
+        this.bulkDeletePending.set(false);
+        this.clearSelection();
+        this.showSuccess(`Удалено задач: ${ids.length}`);
+      },
+      error: () => this.showError('Не удалось удалить задачи', 'Попробуйте ещё раз.', () => this.confirmBulkDelete())
+    });
+  }
+
+  handleQuickAddKey(event: KeyboardEvent): void {
+    if (event.key !== 'Enter') {
+      return;
+    }
+    event.preventDefault();
+    const value = this.quickAddDraft().trim();
+    if (!value) {
+      this.quickAddError.set('Введите название задачи.');
+      return;
+    }
+    if (event.shiftKey) {
+      this.openCreate(value);
+      this.quickAddDraft.set('');
+      return;
+    }
+    this.handleQuickAddRetry(this.parseQuickAdd(value));
+  }
+
+  setQuickAddDraft(value: string): void {
+    this.quickAddDraft.set(value);
+    if (this.quickAddError()) {
+      this.quickAddError.set(null);
+    }
   }
 
   requestDelete(task: Task): void {
@@ -990,8 +1247,9 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
     return this.activeView() === view;
   }
 
-  statusLabel(status: TaskStatus): string {
-    const labels: Record<TaskStatus, string> = {
+  statusLabel(status: TaskStatus | 'ALL'): string {
+    const labels: Record<TaskStatus | 'ALL', string> = {
+      ALL: 'Все статусы',
       TO_DO: 'К выполнению',
       IN_PROGRESS: 'В работе',
       DONE: 'Завершено'
@@ -999,8 +1257,9 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
     return labels[status];
   }
 
-  priorityLabel(priority: TaskPriority): string {
-    const labels: Record<TaskPriority, string> = {
+  priorityLabel(priority: TaskPriority | 'ALL'): string {
+    const labels: Record<TaskPriority | 'ALL', string> = {
+      ALL: 'Все приоритеты',
       LOW: 'Низкий',
       MEDIUM: 'Средний',
       HIGH: 'Высокий'
@@ -1010,6 +1269,69 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
 
   dateLabel(task: Task): string {
     return task.dueDate ? this.formatAgendaDate(task.dueDate) : 'Без даты';
+  }
+
+  taskCountLabel(count: number): string {
+    const remainder100 = count % 100;
+    const remainder10 = count % 10;
+    const noun = remainder100 >= 11 && remainder100 <= 14
+      ? 'задач'
+      : remainder10 === 1
+        ? 'задача'
+        : remainder10 >= 2 && remainder10 <= 4
+          ? 'задачи'
+          : 'задач';
+    return `${count} ${noun}`;
+  }
+
+  todayContextLabel(): string {
+    return format(startOfToday(), 'd MMMM, EEEE', { locale: ru });
+  }
+
+  weatherTemperatureLabel(): string {
+    const temperature = this.weather()?.temperature;
+    return temperature == null ? '—' : `${Math.round(temperature)}°`;
+  }
+
+  weatherConditionLabel(): string {
+    const labels: Record<string, string> = {
+      CLEAR: 'Ясно',
+      CLOUDY: 'Облачно',
+      FOG: 'Туман',
+      RAIN: 'Дождь',
+      SNOW: 'Снег',
+      THUNDERSTORM: 'Гроза'
+    };
+    const condition = this.weather()?.condition;
+    return condition ? labels[condition] ?? 'Переменная погода' : 'Нет данных';
+  }
+
+  holidayContextLabel(): string {
+    if (!this.holidays()?.available) {
+      return 'Календарь временно недоступен';
+    }
+
+    const holiday = this.todayHoliday();
+    if (holiday) {
+      return holiday.localName;
+    }
+
+    return this.isWeekendDate(this.todayKey()) ? 'Сегодня выходной' : 'Нет праздников сегодня';
+  }
+
+  holidayForTask(task: Task): Holiday | null {
+    if (!task.dueDate) {
+      return null;
+    }
+    return this.holidays()?.holidays.find((holiday) => holiday.date === task.dueDate) ?? null;
+  }
+
+  isWeekendTask(task: Task): boolean {
+    return !!task.dueDate && this.isWeekendDate(task.dueDate);
+  }
+
+  isNonWorkingTask(task: Task): boolean {
+    return !!task.dueDate && (this.holidayDateKeys().has(task.dueDate) || this.isWeekendDate(task.dueDate));
   }
 
   activityTime(activity: ActivityEvent): string {
@@ -1140,13 +1462,42 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
     });
   }
 
+  private runBulkAction(payload: BulkTaskPayload, successMessage: string): void {
+    if (payload.ids.length === 0) {
+      return;
+    }
+    this.taskService.bulkUpdate(payload).subscribe({
+      next: (updatedTasks) => {
+        const updated = new Map(updatedTasks.map((task) => [task.id, task]));
+        this.tasks.update((tasks) => tasks.map((task) => updated.get(task.id) ?? task));
+        this.clearSelection();
+        this.showSuccess(successMessage);
+      },
+      error: () => this.showError('Не удалось обновить задачи', 'Попробуйте ещё раз.', () => this.runBulkAction(payload, successMessage))
+    });
+  }
+
+  private handleQuickAddRetry(payload: CreateTaskPayload): void {
+    this.taskService.createTask(payload).subscribe({
+      next: (created) => {
+        this.tasks.update((tasks) => [created, ...tasks]);
+        this.quickAddDraft.set('');
+        this.quickAddError.set(null);
+        this.recordActivity('created', created.title, `Быстро создана задача "${created.title}"`, created.id);
+        this.showSuccess('Задача создана');
+      },
+      error: () => this.quickAddError.set('Не удалось создать задачу. Проверьте подключение к backend и повторите попытку.')
+    });
+  }
+
   private restoreDeletedTask(task: Task): void {
     this.taskService.createTask({
       title: task.title,
       description: task.description,
       status: task.status,
       priority: task.priority,
-      dueDate: task.dueDate ?? null
+      dueDate: task.dueDate ?? null,
+      tags: task.tags
     }).subscribe({
       next: (restored) => {
         this.tasks.update((tasks) => [restored, ...tasks]);
@@ -1290,7 +1641,34 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
       return task.dueDate === this.todayKey();
     }
 
+    if (filter === 'NON_WORKING') {
+      return this.isNonWorkingTask(task);
+    }
+
     return this.isThisWeek(task);
+  }
+
+  private isWeekendDate(date: string): boolean {
+    const day = parseISO(date).getDay();
+    return day === 0 || day === 6;
+  }
+
+  private isBadWeather(weather: WeatherContext): boolean {
+    return ['FOG', 'RAIN', 'SNOW', 'THUNDERSTORM'].includes(weather.condition ?? '')
+      || (weather.precipitationProbability ?? 0) >= 50
+      || (weather.windSpeed ?? 0) >= 10;
+  }
+
+  private weatherFallback(): WeatherContext {
+    return {
+      temperature: null,
+      condition: null,
+      precipitationProbability: null,
+      windSpeed: null,
+      summary: 'Погода временно недоступна',
+      source: 'open-meteo',
+      available: false
+    };
   }
 
   private isThisWeek(task: Task): boolean {
@@ -1467,5 +1845,33 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
 
   private saveBooleanSetting(key: string, value: boolean): void {
     localStorage.setItem(`${SETTINGS_STORAGE_KEY}:${key}`, String(value));
+  }
+
+  private restoreQueryParams(): void {
+    const params = new URLSearchParams(window.location.search);
+    const query = params.get('q') ?? '';
+    const status = params.get('status');
+    const priority = params.get('priority');
+    const due = params.get('due');
+    const sort = params.get('sort');
+    this.searchDraft.set(query);
+    this.searchQuery.set(query);
+    if (status === 'TO_DO' || status === 'IN_PROGRESS' || status === 'DONE') this.statusFilter.set(status);
+    if (priority === 'LOW' || priority === 'MEDIUM' || priority === 'HIGH') this.priorityFilter.set(priority);
+    if (due === 'TODAY' || due === 'THIS_WEEK' || due === 'NO_DATE' || due === 'OVERDUE' || due === 'NON_WORKING') this.dateFilter.set(due);
+    if (sort === 'createdNewest' || sort === 'createdOldest' || sort === 'dueDate' || sort === 'title' || sort === 'priority') this.sortMode.set(sort);
+    this.selectedTagFilters.set(new Set((params.get('tags') ?? '').split(',').filter(Boolean)));
+  }
+
+  private syncQueryParams(): void {
+    const params = new URLSearchParams();
+    if (this.searchQuery()) params.set('q', this.searchQuery());
+    if (this.statusFilter() !== 'ALL') params.set('status', this.statusFilter());
+    if (this.priorityFilter() !== 'ALL') params.set('priority', this.priorityFilter());
+    if (this.dateFilter() !== 'ALL') params.set('due', this.dateFilter());
+    if (this.sortMode() !== 'createdNewest') params.set('sort', this.sortMode());
+    if (this.selectedTagFilters().size > 0) params.set('tags', [...this.selectedTagFilters()].join(','));
+    const query = params.toString();
+    history.replaceState(null, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
   }
 }

@@ -57,12 +57,12 @@
   min-width: 0;
   min-height: var(--pr-topbar-height, 64px);
   display: grid;
-  grid-template-columns: minmax(190px, auto) minmax(0, 1fr);
+  grid-template-columns: minmax(120px, auto) minmax(260px, 640px) auto;
   align-items: center;
   gap: 18px;
   padding: 0 18px;
   border-bottom: 1px solid var(--pr-line);
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--pr-white);
 }
 
 .topbar__brand,
@@ -106,8 +106,8 @@
 }
 
 .search-control {
-  width: min(38vw, 420px);
-  min-width: 240px;
+  width: 100%;
+  min-width: 0;
   height: 40px;
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) auto;
@@ -172,6 +172,8 @@
   background: var(--pr-white);
   box-shadow: var(--pr-shadow-card);
   padding: 14px;
+  transform-origin: top right;
+  animation: surface-scale var(--motion-normal) var(--motion-ease);
 }
 
 .filters-popover__group {
@@ -238,13 +240,14 @@
   grid-row: 2;
   min-width: 0;
   min-height: 0;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
-  background: linear-gradient(180deg, #FFFFFF 0%, #FBFBFA 100%);
+  background: var(--pr-white);
 }
 
 .task-board {
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -252,6 +255,7 @@
 
 .no-results,
 .view-panel {
+  flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   padding: clamp(18px, 3vw, 36px);
@@ -456,8 +460,9 @@
 
 @media (max-width: 767px) {
   .app-shell {
+    --pr-topbar-height: 108px;
     grid-template-columns: 1fr;
-    grid-template-rows: 56px minmax(0, 1fr) 64px;
+    grid-template-rows: var(--pr-topbar-height) minmax(0, 1fr) 64px;
   }
 
   .sidebar {
@@ -467,34 +472,26 @@
   .topbar {
     grid-column: 1;
     grid-row: 1;
-    min-height: 56px;
-    grid-template-columns: 1fr auto;
+    min-height: var(--pr-topbar-height);
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 48px 48px;
     gap: 8px;
-    padding: 0 12px;
-  }
-
-  .topbar__brand::before {
-    content: "";
-    width: 18px;
-    height: 12px;
-    border-top: 2px solid var(--pr-ink);
-    border-bottom: 2px solid var(--pr-ink);
-    margin-right: 10px;
+    padding: 6px 12px;
   }
 
   .topbar__title {
-    font-size: 22px;
+    font-size: 20px;
   }
 
   .search-control {
-    width: auto;
-    min-width: 0;
-    position: absolute;
-    top: 62px;
-    right: 12px;
-    left: 12px;
-    z-index: 3;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    height: 42px;
   }
+
+  .topbar__brand { grid-column: 1; grid-row: 1; }
+  .topbar__actions { grid-column: 2; grid-row: 1; gap: 6px; }
 
   .topbar__filter {
     min-width: 40px;
@@ -503,13 +500,16 @@
   }
 
   .topbar__quick {
-    min-width: 44px;
-    padding: 0 6px;
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    padding: 0;
   }
 
   .topbar__create {
-    width: 36px;
-    min-height: 36px;
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
     padding: 0;
     font-size: 0;
   }
@@ -517,10 +517,6 @@
   .board-shell {
     grid-column: 1;
     grid-row: 2;
-  }
-
-  .task-board {
-    padding-top: 50px;
   }
 
   .app-footer {
@@ -555,7 +551,7 @@
     grid-row: 3;
     height: 64px;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     border-top: 1px solid var(--pr-line);
     background: rgba(255, 255, 255, 0.96);
     backdrop-filter: blur(10px);

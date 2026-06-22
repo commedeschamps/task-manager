@@ -22,23 +22,24 @@
       <h1 class="topbar__title">Задачи</h1>
     </div>
 
+    <label class="search-control">
+      <svg lucideSearch class="search-control__lucide" size="17" strokeWidth="2" aria-hidden="true"></svg>
+      <input #searchInput class="search-control__input" type="search" placeholder="Поиск задач..." aria-label="Поиск задач" [value]="searchDraft()" (input)="onSearchInput(searchInput.value)" (keydown)="handleSearchKey($event)">
+      @if (searchLoading()) {
+        <span class="search-control__spinner" aria-label="Поиск..."></span>
+      } @else if (searchDraft()) {
+        <button class="search-control__clear" type="button" aria-label="Сбросить поиск" (click)="clearSearch()">
+          <svg lucideX size="14" strokeWidth="2.2" aria-hidden="true"></svg>
+        </button>
+      } @else if (showShortcutHints()) {
+        <kbd class="search-control__hint">⌘K</kbd>
+      }
+    </label>
+
     <div class="topbar__actions">
-      <label class="search-control">
-        <svg lucideSearch class="search-control__lucide" size="17" strokeWidth="2" aria-hidden="true"></svg>
-        <input #searchInput class="search-control__input" type="search" placeholder="Поиск задач..." aria-label="Поиск задач" [value]="searchDraft()" (input)="onSearchInput(searchInput.value)" (keydown)="handleSearchKey($event)">
-        @if (searchLoading()) {
-          <span class="search-control__spinner" aria-label="Поиск..."></span>
-        } @else if (searchDraft()) {
-          <button class="search-control__clear" type="button" aria-label="Сбросить поиск" (click)="clearSearch()">
-            <svg lucideX size="14" strokeWidth="2.2" aria-hidden="true"></svg>
-          </button>
-        } @else if (showShortcutHints()) {
-          <kbd class="search-control__hint">/</kbd>
-        }
-      </label>
 
       <button class="btn topbar__quick" type="button" (click)="openCommandCenter()" aria-label="Быстрое действие">
-        <span class="shortcut-key">{{ quickActionShortcut() }}</span>
+        <span class="shortcut-key" aria-hidden="true">+</span>
         <span class="topbar__quick-label">Быстрое действие</span>
       </button>
 
@@ -93,6 +94,9 @@
                 <button type="button" [class.segmented__item--active]="dateFilter() === 'THIS_WEEK'" (click)="setDateFilter('THIS_WEEK')">На этой неделе</button>
                 <button type="button" [class.segmented__item--active]="dateFilter() === 'NO_DATE'" (click)="setDateFilter('NO_DATE')">Без даты</button>
                 <button type="button" [class.segmented__item--active]="dateFilter() === 'OVERDUE'" (click)="setDateFilter('OVERDUE')">Просрочено</button>
+                @if (nonWorkingCount() > 0) {
+                  <button type="button" [class.segmented__item--active]="dateFilter() === 'NON_WORKING'" (click)="setDateFilter('NON_WORKING')">Праздники/выходные</button>
+                }
               </div>
             </div>
 
@@ -106,6 +110,17 @@
                 <button type="button" [class.segmented__item--active]="sortMode() === 'title'" (click)="setSortMode('title')">По названию</button>
               </div>
             </div>
+
+            @if (availableTags().length > 0) {
+              <div class="filters-popover__group">
+                <span>Теги</span>
+                <div class="tag-filter-list">
+                  @for (tag of availableTags(); track tag) {
+                    <button type="button" class="tag-filter" [class.tag-filter--active]="selectedTagFilters().has(tag)" (click)="toggleTagFilter(tag)">{{ tag }}</button>
+                  }
+                </div>
+              </div>
+            }
 
             <label class="toggle-line">
               <input type="checkbox" [ngModel]="hideDone()" (ngModelChange)="toggleHideDone()">
@@ -130,6 +145,46 @@
   <section class="board-shell">
     @switch (activeView()) {
       @case ('tasks') {
+        <section class="today-context" aria-label="Контекст сегодняшнего дня">
+          <article class="context-card context-card--today">
+            <span class="context-card__icon" aria-hidden="true"><svg lucideCalendarDays size="18" strokeWidth="2"></svg></span>
+            <div><small>Сегодня</small><strong>{{ todayContextLabel() }}</strong></div>
+          </article>
+
+          <article class="context-card context-card--weather" [class.context-card--loading]="weatherLoading()">
+            <span class="context-card__icon" aria-hidden="true"><svg lucideCloudSun size="18" strokeWidth="2"></svg></span>
+            @if (weatherLoading()) {
+              <div class="context-card__skeleton"><span></span><span></span></div>
+            } @else if (weather()?.available) {
+              <div>
+                <small>Погода</small>
+                <strong>{{ weatherTemperatureLabel() }} · {{ weatherConditionLabel() }}</strong>
+                <span>{{ weather()?.precipitationProbability ?? 0 }}% осадков · {{ (weather()?.windSpeed ?? 0) | number:'1.0-1' }} м/с</span>
+              </div>
+            } @else {
+              <div><small>Погода</small><strong>Временно недоступна</strong><span>Задачи продолжают работать</span></div>
+            }
+          </article>
+
+          <article class="context-card context-card--holiday" [class.context-card--loading]="holidaysLoading()">
+            <span class="context-card__icon" aria-hidden="true"><svg lucideCalendar size="18" strokeWidth="2"></svg></span>
+            @if (holidaysLoading()) {
+              <div class="context-card__skeleton"><span></span><span></span></div>
+            } @else {
+              <div><small>Праздники/выходные</small><strong>{{ holidayContextLabel() }}</strong><span>{{ taskCountLabel(nonWorkingCount()) }} на нерабочие дни</span></div>
+            }
+          </article>
+
+          <article class="context-card context-card--focus">
+            <span class="context-card__icon" aria-hidden="true"><svg lucideZap size="18" strokeWidth="2"></svg></span>
+            <div><small>Фокус</small><strong>{{ taskCountLabel(focusCount()) }} на сегодня</strong><span>{{ inProgressCount() }} сейчас в работе</span></div>
+          </article>
+
+          @if (outdoorWeatherRisk()) {
+            <p class="context-hint"><svg lucideUmbrella size="16" strokeWidth="2" aria-hidden="true"></svg>Погода может повлиять на задачи вне дома</p>
+          }
+        </section>
+
         @if (isLoading()) {
           <section class="task-board task-board--loading" aria-label="Загрузка задач">
             <div class="board-control-strip">
@@ -152,7 +207,19 @@
               </section>
             }
           </section>
+        } @else if (error() && isEmpty()) {
+          <section class="backend-error-state" role="status" aria-live="polite">
+            <span class="backend-error-state__signal" aria-hidden="true"></span>
+            <h2>Нет связи с backend</h2>
+            <p>Задачи не удалось загрузить. Проверьте Spring Boot на localhost:8080 и повторите попытку.</p>
+            <button class="btn btn-primary" type="button" (click)="retry()">Повторить загрузку</button>
+          </section>
         } @else if (isEmpty()) {
+          <label class="quick-add">
+            <span aria-hidden="true">+</span>
+            <input type="text" placeholder="Быстро добавить задачу..." [ngModel]="quickAddDraft()" (ngModelChange)="setQuickAddDraft($event)" (keydown)="handleQuickAddKey($event)" aria-label="Быстро добавить задачу">
+            <small [class.quick-add__error]="quickAddError()">{{ quickAddError() || 'Enter — создать · Shift + Enter — открыть форму' }}</small>
+          </label>
           <app-empty-state (createTask)="openCreate()" (importJson)="openImportPicker()" />
         } @else if (noResults()) {
           <section class="no-results" aria-live="polite">
@@ -162,6 +229,21 @@
           </section>
         } @else {
           <section class="task-board" aria-label="Список задач по статусам">
+            <label class="quick-add">
+              <span aria-hidden="true">+</span>
+              <input type="text" placeholder="Быстро добавить задачу..." [ngModel]="quickAddDraft()" (ngModelChange)="setQuickAddDraft($event)" (keydown)="handleQuickAddKey($event)" aria-label="Быстро добавить задачу">
+              <small [class.quick-add__error]="quickAddError()">{{ quickAddError() || 'Enter — создать · Shift + Enter — открыть форму' }}</small>
+            </label>
+            @if (searchQuery() || statusFilter() !== 'ALL' || priorityFilter() !== 'ALL' || dateFilter() !== 'ALL' || selectedTagFilters().size > 0) {
+              <div class="active-filter-chips" aria-label="Активные фильтры">
+                @if (searchQuery()) { <button type="button" (click)="clearSearch()">Поиск: {{ searchQuery() }} ×</button> }
+                @if (statusFilter() !== 'ALL') { <button type="button" (click)="setStatusFilter('ALL')">{{ statusLabel(statusFilter()) }} ×</button> }
+                @if (priorityFilter() !== 'ALL') { <button type="button" (click)="setPriorityFilter('ALL')">{{ priorityLabel(priorityFilter()) }} ×</button> }
+                @if (dateFilter() !== 'ALL') { <button type="button" (click)="setDateFilter('ALL')">Фильтр по сроку ×</button> }
+                @for (tag of selectedTagFilters(); track tag) { <button type="button" (click)="toggleTagFilter(tag)">#{{ tag }} ×</button> }
+                <button class="active-filter-chips__reset" type="button" (click)="resetFilters()">Сбросить всё</button>
+              </div>
+            }
             <div class="board-control-strip">
               <div class="saved-views" aria-label="Быстрые представления">
                 @for (view of savedViews(); track view.id) {
@@ -172,15 +254,34 @@
                 }
               </div>
               <div class="board-summary">
-                <span>Сегодня: {{ todayCount() }}</span>
-                <button class="board-summary__pill" type="button" [class.board-summary__pill--alert]="overdueCount() > 0" (click)="setDateFilter('OVERDUE')">
-                  {{ overdueCount() }} просрочены
-                </button>
-                <span>В работе: {{ inProgressCount() }}</span>
-                <span>Завершено за неделю: {{ completedWeekCount() }}</span>
+                <button type="button" (click)="resetFilters()"><span>Всего задач</span><strong>{{ totalCount() }}</strong></button>
+                <button type="button" (click)="setStatusFilter('IN_PROGRESS')"><span>В работе</span><strong>{{ inProgressCount() }}</strong></button>
+                <button type="button" (click)="setDateFilter('NO_DATE')"><span>Без даты</span><strong>{{ undatedCount() }}</strong></button>
+                <button type="button" (click)="setStatusFilter('DONE')"><span>Завершено</span><strong>{{ completedCount() }}</strong></button>
               </div>
             </div>
+            @if (selectedCount() > 0) {
+              <section class="bulk-toolbar" aria-label="Массовые действия">
+                <strong>Выбрано: {{ selectedCount() }}</strong>
+                <select #bulkStatusSelect aria-label="Переместить выбранные задачи" (change)="bulkStatus(bulkStatusSelect.value)" [value]="''">
+                  <option value="" disabled>Переместить</option>
+                  <option value="TO_DO">К выполнению</option>
+                  <option value="IN_PROGRESS">В работу</option>
+                  <option value="DONE">В завершённые</option>
+                </select>
+                <select #bulkPrioritySelect aria-label="Изменить приоритет" (change)="bulkPriority(bulkPrioritySelect.value)" [value]="''">
+                  <option value="" disabled>Приоритет</option>
+                  <option value="LOW">Низкий</option>
+                  <option value="MEDIUM">Средний</option>
+                  <option value="HIGH">Высокий</option>
+                </select>
+                <label class="bulk-toolbar__tag"><span class="visually-hidden">Добавить тег</span><input #bulkTag type="text" maxlength="30" placeholder="Добавить тег"><button type="button" (click)="bulkAddTag(bulkTag.value); bulkTag.value = ''">Добавить</button></label>
+                <button class="btn danger" type="button" (click)="bulkDeletePending.set(true)">Удалить</button>
+                <button class="btn" type="button" (click)="clearSelection()">Сбросить выбор</button>
+              </section>
+            }
             <div class="task-board__table-header" aria-hidden="true">
+              <span></span>
               <span></span>
               <span></span>
               <span>Задача</span>
@@ -189,7 +290,7 @@
               <span></span>
             </div>
             @for (rail of rails(); track trackRail($index, rail)) {
-              <app-status-rail [rail]="rail" (editTask)="openEdit($event)" (deleteTask)="requestDelete($event)" (toggleDone)="toggleDone($event)" (moveTask)="moveTask($event)" />
+              <app-status-rail [rail]="rail" [selectedTaskIds]="selectedTaskIds()" [holidayDates]="holidayDateKeys()" (editTask)="openEdit($event)" (deleteTask)="requestDelete($event)" (toggleDone)="toggleDone($event)" (moveTask)="moveTask($event)" (duplicateTask)="duplicateTask($event)" (selectionChange)="toggleTaskSelection($event)" />
             }
           </section>
         }
@@ -201,13 +302,25 @@
             <h2>Активность</h2>
             <span>{{ filteredActivities().length }} из {{ activities().length }} событий</span>
           </header>
-          <div class="activity-filters" aria-label="Фильтр активности">
+          <div class="activity-range" aria-label="Период активности">
+            <button type="button" [class.activity-range__item--active]="activityRange() === 'TODAY'" (click)="activityRange.set('TODAY')">Сегодня</button>
+            <button type="button" [class.activity-range__item--active]="activityRange() === 'WEEK'" (click)="activityRange.set('WEEK')">Неделя</button>
+            <button type="button" [class.activity-range__item--active]="activityRange() === 'ALL'" (click)="activityRange.set('ALL')">Все</button>
+          </div>
+          <div class="activity-filters" aria-label="Тип события">
             <button type="button" [class.activity-filters__item--active]="activityFilter() === 'ALL'" (click)="activityFilter.set('ALL')">Все</button>
             <button type="button" [class.activity-filters__item--active]="activityFilter() === 'created'" (click)="activityFilter.set('created')">Создание</button>
             <button type="button" [class.activity-filters__item--active]="activityFilter() === 'updated'" (click)="activityFilter.set('updated')">Изменение</button>
             <button type="button" [class.activity-filters__item--active]="activityFilter() === 'completed'" (click)="activityFilter.set('completed')">Завершение</button>
             <button type="button" [class.activity-filters__item--active]="activityFilter() === 'deleted'" (click)="activityFilter.set('deleted')">Удаление</button>
           </div>
+          <div class="activity-metrics" aria-label="Сводка по задачам">
+            <div><span>Всего</span><strong>{{ totalCount() }}</strong></div>
+            <div><span>В работе</span><strong>{{ inProgressCount() }}</strong></div>
+            <div><span>Завершено</span><strong>{{ completedCount() }}</strong></div>
+            <div><span>Просрочено</span><strong>{{ overdueCount() }}</strong></div>
+          </div>
+          <p class="activity-note">История формируется локально из действий в этой сессии.</p>
           @if (filteredActivities().length > 0) {
             <div class="activity-timeline">
               @for (group of activityGroups(); track trackActivityGroup($index, group)) {
@@ -255,12 +368,16 @@
             <h2>Календарь</h2>
             <span>{{ todayCount() }} задачи сегодня · {{ overdueCount() }} просрочены</span>
           </header>
-          <div class="agenda-tabs" aria-label="Фильтр календаря">
-            <button type="button" [class.agenda-tabs__item--active]="dateFilter() === 'TODAY'" (click)="setDateFilter('TODAY')">Сегодня</button>
-            <button type="button" [class.agenda-tabs__item--active]="dateFilter() === 'THIS_WEEK'" (click)="setDateFilter('THIS_WEEK')">Неделя</button>
-            <button type="button" [class.agenda-tabs__item--active]="dateFilter() === 'NO_DATE'" (click)="setDateFilter('NO_DATE')">Без даты</button>
-            <button type="button" [class.agenda-tabs__item--active]="dateFilter() === 'OVERDUE'" (click)="setDateFilter('OVERDUE')">Просрочено</button>
+          <div class="calendar-summary" aria-label="Сводка календаря">
+            <span><strong>{{ calendarTaskCount() }}</strong> запланировано</span>
+            <span><strong>{{ undatedCount() }}</strong> без даты</span>
+            <button type="button" [class.calendar-summary__chip--active]="dateFilter() === 'NON_WORKING'" [disabled]="nonWorkingCount() === 0" (click)="setDateFilter('NON_WORKING'); selectView('tasks')">
+              <strong>{{ nonWorkingCount() }}</strong> праздники/выходные
+            </button>
           </div>
+          @if (!holidaysLoading() && !holidays()?.available) {
+            <p class="calendar-context-fallback">Праздничный календарь временно недоступен. Выходные определяются локально.</p>
+          }
           @if (calendarTaskCount() === 0 && undatedCount() === 0) {
             <section class="calendar-empty">
               <h3>В календаре пока пусто</h3>
@@ -273,7 +390,7 @@
                 <section class="agenda-group">
                   <header>
                     <h3>{{ group.title }}</h3>
-                    <span>{{ group.subtitle }}</span>
+                    <span>{{ group.tasks.length }} · {{ group.subtitle }}</span>
                   </header>
                   @if (group.tasks.length > 0) {
                     <ul>
@@ -284,6 +401,11 @@
                             <span>{{ task.description || 'Без описания' }}</span>
                             <small [class.agenda-overdue]="isOverdue(task)">{{ isOverdue(task) ? 'Просрочено' : dateLabel(task) }}</small>
                             <em>{{ statusLabel(task.status) }} · {{ priorityLabel(task.priority) }}</em>
+                            @if (holidayForTask(task); as holiday) {
+                              <mark class="date-context-badge date-context-badge--holiday" [attr.title]="holiday.localName">Holiday</mark>
+                            } @else if (isWeekendTask(task)) {
+                              <mark class="date-context-badge date-context-badge--weekend">Weekend</mark>
+                            }
                           </button>
                         </li>
                       }
@@ -305,10 +427,13 @@
             <span>{{ filteredCount() }} из {{ totalCount() }}</span>
           </header>
           <div class="quick-filters">
-            @for (filter of quickFilters; track trackQuickFilter($index, filter)) {
-              <button class="quick-filter" type="button" (click)="applyQuickFilter(filter)">
-                <strong>{{ filter.label }}</strong>
-                <span>{{ filter.description }}</span>
+            @for (filter of savedViews(); track filter.id) {
+              <button class="quick-filter" type="button" [class.quick-filter--active]="isSavedViewActive(filter)" [attr.aria-pressed]="isSavedViewActive(filter)" (click)="applyQuickFilter(filter)">
+                <span class="quick-filter__copy">
+                  <strong>{{ filter.label }}</strong>
+                  <small>{{ filter.description }}</small>
+                </span>
+                <b class="quick-filter__count">{{ filter.count }}</b>
               </button>
             }
           </div>
@@ -366,7 +491,7 @@
             <label class="settings-line">
               <span>
                 <strong>Показывать подсказки горячих клавиш</strong>
-                <small>Показывает / и Cmd/Ctrl+K в рабочих controls.</small>
+                <small>Показывает подсказки горячих клавиш в рабочих элементах.</small>
               </span>
               <input type="checkbox" [ngModel]="showShortcutHints()" (ngModelChange)="toggleShowShortcutHints()">
             </label>
@@ -409,6 +534,10 @@
       <svg lucideInbox size="20" strokeWidth="1.9" aria-hidden="true"></svg>
       <span>Задачи</span>
     </button>
+    <button class="mobile-nav__item" [class.mobile-nav__item--active]="isViewActive('activity')" type="button" aria-label="Активность" (click)="selectView('activity')">
+      <svg lucideActivity size="20" strokeWidth="1.9" aria-hidden="true"></svg>
+      <span>События</span>
+    </button>
     <button class="mobile-nav__item" [class.mobile-nav__item--active]="isViewActive('calendar')" type="button" aria-label="Календарь" (click)="selectView('calendar')">
       <svg lucideCalendar size="20" strokeWidth="1.9" aria-hidden="true"></svg>
       <span>Календарь</span>
@@ -431,8 +560,8 @@
     <div class="command-center__panel" (click)="$event.stopPropagation()">
       <header class="command-center__header">
         <svg lucideCommand size="20" strokeWidth="2" aria-hidden="true"></svg>
-        <h2 id="command-center-title">Быстрое действие</h2>
-        <button type="button" aria-label="Закрыть command center" (click)="closeCommandCenter()">
+        <h2 id="command-center-title">Палитра команд</h2>
+        <button type="button" aria-label="Закрыть палитру команд" (click)="closeCommandCenter()">
           <svg lucideX size="18" strokeWidth="2.2" aria-hidden="true"></svg>
         </button>
       </header>
@@ -444,12 +573,12 @@
           [ngModel]="commandValue()"
           (ngModelChange)="setCommandValue($event)"
           (keydown)="handleCommandKey($event)"
-          placeholder="Исправить баг авторизации !high tomorrow #progress"
-          aria-label="Быстрое действие"
+          placeholder="Найти задачу или выполнить действие..."
+          aria-label="Поиск команд"
         >
       </label>
-      <p class="command-center__hint">Tokens: !high !medium !low today tomorrow #todo #progress #done</p>
-      <div class="command-center__results" role="listbox" aria-label="Результаты command center">
+      <p class="command-center__hint">↑↓ — выбрать · Enter — выполнить · Esc — закрыть</p>
+      <div class="command-center__results" role="listbox" aria-label="Результаты палитры команд">
         @for (item of commandResults(); track item.id; let index = $index) {
           <button
             class="command-center__result"
@@ -465,6 +594,7 @@
                 @case ('create') { <svg lucidePlus size="16" strokeWidth="2.2"></svg> }
                 @case ('view') { <svg lucideCommand size="16" strokeWidth="2.2"></svg> }
                 @case ('filter') { <svg lucideSlidersHorizontal size="16" strokeWidth="2.2"></svg> }
+                @case ('status') { <svg lucideCheckCircle2 size="16" strokeWidth="2.2"></svg> }
                 @default { <svg lucideSearch size="16" strokeWidth="2.2"></svg> }
               }
             </span>
@@ -518,7 +648,7 @@
       </header>
       <dl>
         <div><dt>/</dt><dd>Поиск</dd></div>
-        <div><dt>Cmd/Ctrl + K</dt><dd>Быстрое действие</dd></div>
+        <div><dt>Cmd/Ctrl + K</dt><dd>Фокус в поиск</dd></div>
         <div><dt>Cmd/Ctrl + Enter</dt><dd>Сохранить</dd></div>
         <div><dt>Esc</dt><dd>Закрыть окно</dd></div>
         <div><dt>?</dt><dd>Горячие клавиши</dd></div>
@@ -528,7 +658,7 @@
 }
 
 @if (editorTask() !== undefined) {
-  <app-task-dialog [task]="editorTask() ?? null" [autoFocus]="autoFocusCreate()" (saveTask)="saveTask($event)" (cancel)="closeEditor()" (deleteTask)="requestDelete($event)" />
+  <app-task-dialog [task]="editorTask() ?? null" [initialTitle]="createInitialTitle()" [autoFocus]="autoFocusCreate()" [isSaving]="isSavingTask()" (saveTask)="saveTask($event)" (cancel)="closeEditor()" (deleteTask)="requestDelete($event)" />
 }
 
 @if (inspectorTask(); as task) {
@@ -560,6 +690,10 @@
           <input type="date" [ngModel]="inspectorDueDate()" (ngModelChange)="inspectorDueDate.set($event || null)">
         </label>
         <small [class.inspector-overdue]="isOverdue(task)">{{ inspectorDateState(task) }}</small>
+        <label class="inspector-field">
+          <span>Теги</span>
+          <input type="text" [ngModel]="inspectorTags()" (ngModelChange)="inspectorTags.set($event)" placeholder="frontend, api">
+        </label>
       </section>
 
       <section class="inspector-section">
@@ -605,6 +739,18 @@
   <app-delete-confirm-dialog [task]="task" (confirm)="confirmDelete()" (cancel)="deleteTarget.set(null)" />
 }
 
+@if (bulkDeletePending()) {
+  <div class="confirm-backdrop" role="presentation" (click)="bulkDeletePending.set(false)">
+    <section class="bulk-confirm" role="dialog" aria-modal="true" aria-labelledby="bulk-delete-title" cdkTrapFocus (click)="$event.stopPropagation()">
+      <h2 id="bulk-delete-title">Удалить выбранные задачи?</h2>
+      <p>Будет удалено задач: {{ selectedCount() }}. Это действие потребует повторного создания для восстановления.</p>
+      <div><button class="btn" type="button" (click)="bulkDeletePending.set(false)">Отмена</button><button class="btn danger" type="button" (click)="confirmBulkDelete()">Удалить</button></div>
+    </section>
+  </div>
+}
+
 @if (error(); as currentError) {
-  <app-error-alert [title]="currentError.title" [text]="currentError.text" [showRetry]="retryAction() !== null" (retry)="retry()" (closeAlert)="closeError()" />
+  @if (!isEmpty()) {
+    <app-error-alert [title]="currentError.title" [text]="currentError.text" [showRetry]="retryAction() !== null" (retry)="retry()" (closeAlert)="closeError()" />
+  }
 }

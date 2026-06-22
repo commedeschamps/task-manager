@@ -6,6 +6,7 @@
   place-items: center;
   padding: 20px;
   background: rgba(17, 17, 17, 0.34);
+  animation: delete-backdrop-in var(--motion-normal) var(--motion-ease);
 }
 
 .delete-dialog {
@@ -16,6 +17,17 @@
   box-shadow: var(--pr-shadow-dialog);
   padding: 28px;
   text-align: center;
+  animation: delete-dialog-in var(--motion-slow) var(--motion-ease);
+}
+
+@keyframes delete-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes delete-dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .delete-dialog__icon {

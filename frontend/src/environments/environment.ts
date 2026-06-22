@@ -1,4 +1,5 @@
 export const environment = {
   production: false,
-  apiBaseUrl: '/api/tasks'
+  apiBaseUrl: '/api/tasks',
+  contextBaseUrl: '/api/context'
 };

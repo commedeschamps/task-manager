@@ -6,6 +6,7 @@
   place-items: center;
   padding: 20px;
   background: rgba(17, 17, 17, 0.34);
+  animation: dialog-backdrop-in var(--motion-normal) var(--motion-ease);
 }
 
 .task-dialog {
@@ -17,6 +18,17 @@
   background: var(--pr-white);
   box-shadow: var(--pr-shadow-dialog);
   padding: 24px;
+  animation: dialog-panel-in var(--motion-slow) var(--motion-ease);
+}
+
+@keyframes dialog-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes dialog-panel-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .task-dialog__header {

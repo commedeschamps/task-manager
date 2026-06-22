@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { CreateTaskPayload, Task, TaskPriority, TaskStatus, UpdateTaskPayload } from '../models/task.model';
+import { BulkTaskPayload, CreateTaskPayload, Task, TaskPriority, TaskStatus, UpdateTaskPayload } from '../models/task.model';
 
 interface BackendTask {
   id: number | string;
@@ -14,6 +14,7 @@ interface BackendTask {
   updatedAt?: string | null;
   dueDate?: string | null;
   completedAt?: string | null;
+  tags?: string[] | null;
 }
 
 interface BackendPage<T> {
@@ -45,19 +46,31 @@ export class TaskService {
   }
 
   updateStatus(id: string, status: TaskStatus): Observable<Task> {
-    return this.http.patch<BackendTask>(`${this.apiBaseUrl}/${id}/status`, { status }).pipe(
+    return this.http.patch<BackendTask>(`${this.apiBaseUrl}/${id}`, { status }).pipe(
       map((task) => this.fromBackend(task))
     );
   }
 
   updatePriority(id: string, priority: TaskPriority): Observable<Task> {
-    return this.http.patch<BackendTask>(`${this.apiBaseUrl}/${id}/priority`, { priority }).pipe(
+    return this.http.patch<BackendTask>(`${this.apiBaseUrl}/${id}`, { priority }).pipe(
       map((task) => this.fromBackend(task))
     );
   }
 
   deleteTask(id: string): Observable<void> {
     return this.http.delete<void>(`${this.apiBaseUrl}/${id}`);
+  }
+
+  duplicateTask(id: string): Observable<Task> {
+    return this.http.post<BackendTask>(`${this.apiBaseUrl}/${id}/duplicate`, {}).pipe(
+      map((task) => this.fromBackend(task))
+    );
+  }
+
+  bulkUpdate(payload: BulkTaskPayload): Observable<Task[]> {
+    return this.http.patch<BackendTask[]>(`${this.apiBaseUrl}/bulk`, payload).pipe(
+      map((tasks) => tasks.map((task) => this.fromBackend(task)))
+    );
   }
 
   private fromBackend(task: BackendTask): Task {
@@ -70,7 +83,8 @@ export class TaskService {
       createdAt: task.createdAt,
       updatedAt: task.updatedAt ?? undefined,
       dueDate: task.dueDate ?? null,
-      completedAt: task.completedAt ?? null
+      completedAt: task.completedAt ?? null,
+      tags: task.tags ?? []
     };
   }
 
@@ -80,7 +94,8 @@ export class TaskService {
       description: payload.description ?? '',
       status: payload.status ?? 'TO_DO',
       priority: payload.priority ?? 'MEDIUM',
-      dueDate: payload.dueDate ?? null
+      dueDate: payload.dueDate ?? null,
+      tags: payload.tags ?? []
     };
   }
 }
