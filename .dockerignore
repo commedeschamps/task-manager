@@ -1,0 +1,12 @@
+.git
+.github
+.gradle
+.idea
+.env
+.env.*
+!.env.example
+build
+frontend
+screenshots
+*.log
+.DS_Store

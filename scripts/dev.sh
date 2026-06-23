@@ -48,7 +48,7 @@ printf 'Остановка: Ctrl+C\n\n'
 
 (
   cd "$ROOT_DIR"
-  SPRING_DOCKER_COMPOSE_ENABLED=false ./gradlew bootRun
+  SPRING_PROFILES_ACTIVE=dev SPRING_DOCKER_COMPOSE_ENABLED=false ./gradlew bootRun
 ) &
 BACKEND_PID=$!
 

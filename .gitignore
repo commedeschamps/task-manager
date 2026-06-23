@@ -48,3 +48,6 @@ screenshots/
 .DS_Store
 .env
 .env.local
+.env.*
+!.env.example
+frontend/src/environments/environment.production.generated.ts

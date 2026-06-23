@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "start": "ng serve --host 127.0.0.1 --port 4200 --proxy-config proxy.conf.json",
+    "prebuild": "node scripts/generate-production-environment.mjs",
     "build": "ng build",
+    "pretypecheck": "node scripts/generate-production-environment.mjs",
     "typecheck": "ng build --configuration development"
   },
   "dependencies": {

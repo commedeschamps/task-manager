@@ -6,16 +6,8 @@ spring:
     compose:
       enabled: false
 
-  datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/task_manager}
-    username: ${DB_USER:task_user}
-    password: ${DB_PASSWORD:task_password}
-    driver-class-name: org.postgresql.Driver
-
   flyway:
     enabled: true
-    baseline-on-migrate: true
-    baseline-version: 1
 
   jpa:
     open-in-view: false
@@ -31,18 +23,12 @@ spring:
         default-page-size: 100
         max-page-size: 100
 
+server:
+  port: ${PORT:8080}
+
 external-api:
   timeout: 3s
   open-meteo:
     base-url: https://api.open-meteo.com
   nager-date:
     base-url: https://date.nager.at
-
----
-spring:
-  config:
-    activate:
-      on-profile: dev
-
-  jpa:
-    show-sql: true

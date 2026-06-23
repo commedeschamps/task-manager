@@ -1,39 +1,34 @@
 # Task Manager
 
-## О проекте
+Full-stack Task Manager: Java 17, Spring Boot, PostgreSQL, Flyway и Angular. Backend публикует совместимые API `/tasks` и `/api/tasks`, frontend реализует Pulse Rail UI с фильтрами, массовыми действиями, тегами, календарём и контекстом погоды/праздников.
 
-Task Manager - full-stack приложение для управления задачами. Backend предоставляет REST API на Spring Boot, frontend в `frontend/` реализует Angular-интерфейс Pulse Rail с доской задач по статусам, быстрыми фильтрами, command center, инспектором задачи, календарём, активностью, импортом и экспортом.
+## Local run
 
-## Стек
+Требования: Java 17, Node.js/npm и PostgreSQL.
 
-- Backend: Java 17, Spring Boot, Spring Web, Spring Data JPA, Validation, PostgreSQL.
-- Database migrations: Flyway.
-- Frontend: Angular, Angular CDK, RxJS, date-fns, Lucide icons.
-- UI: Pulse Rail, русская локализация с rail-лейблами `TO DO`, `IN PROGRESS`, `DONE`.
+Одной командой после установки frontend-зависимостей:
 
-## Возможности
+```bash
+cd frontend && npm install && cd ..
+./scripts/dev.sh
+```
 
-- CRUD задач через `/api/tasks` и совместимый учебный маршрут `/tasks`.
-- Статусы `TO_DO`, `IN_PROGRESS`, `DONE`.
-- Приоритеты `LOW`, `MEDIUM`, `HIGH`.
-- `dueDate`, теги (до 8), `createdAt`, `updatedAt`, `completedAt`.
-- Автоматическая установка `completedAt` при переходе в `DONE` и очистка при возврате из `DONE`.
-- Lazy search, saved views, фильтры и сортировка.
-- Command center для быстрого создания, поиска задач и перехода по views.
-- Inspector drawer для редактирования выбранной задачи.
-- Agenda calendar и activity timeline.
-- Контекст дня: погода Open-Meteo, праздники Nager.Date и аккуратные hints для задач вне дома.
-- Holiday/Weekend badges, календарные markers и быстрый фильтр задач на нерабочие дни.
-- Drag-drop между rails и альтернативные действия через меню задачи.
-- Quick add, дублирование, пошаговое изменение статуса и undo удаления.
-- Массовый выбор со сменой статуса/приоритета, добавлением тега и удалением.
-- Комбинируемые фильтры сохраняются в URL query params.
-- JSON import/export.
-- Keyboard shortcuts и доступные подписи для icon buttons.
+Или раздельно:
 
-## Backend setup
+```bash
+SPRING_PROFILES_ACTIVE=dev SPRING_DOCKER_COMPOSE_ENABLED=false ./gradlew bootRun
+```
 
-Основной dev-сценарий использует локальный PostgreSQL и не требует Docker. Создайте пользователя и БД (команду `CREATE USER` выполняйте только если роль ещё не существует):
+```bash
+cd frontend
+npm start
+```
+
+Backend будет доступен на `http://localhost:8080`, frontend — на `http://127.0.0.1:4200`. Dev server проксирует `/api` на backend через `frontend/proxy.conf.json`.
+
+## Local PostgreSQL setup
+
+Создайте локальные роль и БД, если они ещё не существуют:
 
 ```bash
 psql -U postgres -d postgres -c "CREATE USER task_user WITH PASSWORD 'task_password';"
@@ -41,231 +36,149 @@ psql -U postgres -d postgres -c "CREATE DATABASE task_manager OWNER task_user;"
 psql -U postgres -d task_manager -c "GRANT ALL ON SCHEMA public TO task_user;"
 ```
 
-По умолчанию приложение использует:
+Профиль `dev` использует эти значения по умолчанию. Их можно переопределить через `DB_URL`, `DB_USER` и `DB_PASSWORD`. Для старой локальной схемы включён Flyway baseline с версии 1.
 
-```text
-DB_URL=jdbc:postgresql://localhost:5432/task_manager
-DB_USER=task_user
-DB_PASSWORD=task_password
-```
-
-Backend читает переменные окружения `DB_URL`, `DB_USER`, `DB_PASSWORD` и `SPRING_DOCKER_COMPOSE_ENABLED`. Значения выше используются по умолчанию.
-
-Запуск backend:
+Для чистого пересоздания dev-БД:
 
 ```bash
-SPRING_DOCKER_COMPOSE_ENABLED=false ./gradlew bootRun
+psql -U postgres -d postgres -c "DROP DATABASE task_manager;"
+psql -U postgres -d postgres -c "CREATE DATABASE task_manager OWNER task_user;"
+psql -U postgres -d task_manager -c "GRANT ALL ON SCHEMA public TO task_user;"
 ```
 
-При старте Flyway применяет миграции, после чего Hibernate проверяет схему через `ddl-auto: validate`.
-Для старой dev-БД без `flyway_schema_history` включён baseline с версии 1; Flyway применит V2+ поверх существующей таблицы `tasks`. Для полностью воспроизводимой проверки используйте сброс БД ниже.
+## Deploy database to Neon
 
-## Frontend setup
+1. Создайте проект и пустую PostgreSQL database в Neon.
+2. Возьмите host, database, user и password из Neon connection details.
+3. Преобразуйте URL в JDBC-формат, сохранив SSL:
+
+```env
+DB_URL=jdbc:postgresql://<neon-host>/<database>?sslmode=require
+DB_USER=<neon-user>
+DB_PASSWORD=<neon-password>
+```
+
+Не добавляйте реальные значения в Git. Production-профиль отключает Flyway baseline, поэтому на чистой Neon БД последовательно применяются `V1__init_tasks.sql`, `V2__add_task_tags.sql` и `V3__harden_task_constraints.sql`; затем Hibernate проверяет схему в режиме `validate`.
+
+## Backend deploy on Render
+
+Вариант через dashboard:
+
+1. Создайте **Web Service** и подключите GitHub repository.
+2. Выберите runtime **Docker** и root directory — корень проекта.
+3. Render использует корневой `Dockerfile`; frontend в backend image не собирается.
+4. Добавьте production variables из раздела ниже.
+5. Укажите health check path `/health`.
+6. После деплоя проверьте `GET https://<backend-domain>/tasks` и `POST https://<backend-domain>/tasks`.
+
+В репозитории также есть `render.yaml`. Секретные значения для полей с `sync: false` задаются только в Render dashboard. Render передаёт порт через `PORT`, Spring Boot читает его автоматически.
+
+Локальная проверка container image:
 
 ```bash
-cd frontend
-npm install
-npm start
+docker build -t task-manager-backend .
+docker run --rm -p 8080:8080 --env-file .env task-manager-backend
 ```
 
-Откройте `http://127.0.0.1:4200/`.
+## Deploy frontend to Vercel
 
-Angular dev server проксирует `/api` на `http://localhost:8080` через `frontend/proxy.conf.json`.
+1. Импортируйте тот же GitHub repository в Vercel.
+2. Укажите root directory `frontend`.
+3. Build command: `npm run build`.
+4. Output directory: `dist/task-manager-pulse-rail/browser`.
+5. Добавьте build environment variable:
+
+```env
+BACKEND_API_URL=https://<backend-domain>
+```
+
+URL указывается без `/api` и без завершающего `/`. Перед production build скрипт создаёт Angular environment с `${BACKEND_API_URL}/api/tasks` и `${BACKEND_API_URL}/api/context`. Если переменная отсутствует на Vercel, build завершается с понятной ошибкой; localhost в production bundle не подставляется.
+
+`frontend/vercel.json` задаёт Angular output и SPA fallback. Локальный proxy не изменён. После получения Vercel domain добавьте его в `APP_CORS_ALLOWED_ORIGINS` backend-сервиса и выполните redeploy backend.
+
+## Environment variables
+
+Backend production variables:
+
+```env
+SPRING_PROFILES_ACTIVE=prod
+SPRING_DOCKER_COMPOSE_ENABLED=false
+PORT=8080
+DB_URL=jdbc:postgresql://<neon-host>/<database>?sslmode=require
+DB_USER=<neon-user>
+DB_PASSWORD=<neon-password>
+APP_CORS_ALLOWED_ORIGINS=https://<frontend-domain>.vercel.app,http://localhost:4200,http://127.0.0.1:4200
+```
+
+Frontend build variable:
+
+```env
+BACKEND_API_URL=https://<backend-domain>
+```
+
+Шаблон backend-переменных находится в `.env.example` и не содержит реальных credentials. Production-профиль не имеет local database defaults: без `DB_URL`, `DB_USER`, `DB_PASSWORD` и `APP_CORS_ALLOWED_ORIGINS` приложение не стартует.
 
 ## API
 
-Оба base path обслуживаются одним controller и имеют одинаковое поведение:
+Основные маршруты доступны на обоих base path:
 
 ```text
+GET    /tasks
+POST   /tasks
+GET    /tasks/{id}
+PUT    /tasks/{id}
+PATCH  /tasks/{id}
+DELETE /tasks/{id}
+
 GET    /api/tasks
 POST   /api/tasks
 GET    /api/tasks/{id}
 PUT    /api/tasks/{id}
 PATCH  /api/tasks/{id}
-PATCH  /api/tasks/{id}/status
-PATCH  /api/tasks/{id}/priority
-POST   /api/tasks/{id}/duplicate
-PATCH  /api/tasks/bulk
 DELETE /api/tasks/{id}
-
-POST   /tasks
-GET    /tasks
-GET    /tasks/{id}
-PUT    /tasks/{id}
-DELETE /tasks/{id}
 ```
 
-`GET /tasks` поддерживает `status`, `priority`, `tag`, `q`, `due`, `page`, `size`, `sort`. Допустимые `due`: `today`, `overdue`, `week`, `none`; максимальный `size` — 100.
+Дополнительно доступны duplicate/bulk operations, фильтры `status`, `priority`, `tag`, `q`, `due`, пагинация, а также `/api/context/weather` и `/api/context/holidays`. Render health check: `GET /health` → `{"status":"UP"}`.
 
-Пример создания:
+## Smoke test
+
+Требуются `curl` и `jq`. Скрипт принимает backend base URL без `/tasks`:
 
 ```bash
-curl -i -X POST http://localhost:8080/api/tasks \
-  -H "Content-Type: application/json" \
-  -d '{
-    "title": "First task",
-    "description": "Task description",
-    "status": "TO_DO",
-    "priority": "HIGH",
-    "dueDate": "2026-06-20",
-    "tags": ["frontend", "angular"]
-  }'
+./scripts/smoke-test.sh http://localhost:8080
+./scripts/smoke-test.sh https://<backend-domain>
 ```
 
-Пример фильтрации:
+Он проверяет health, полный CRUD через `/tasks`, validation `400` и missing id `404`, а временную задачу удаляет даже при ранней ошибке.
 
-```bash
-curl -i "http://localhost:8080/api/tasks?status=TO_DO&priority=HIGH&tag=frontend&q=angular&due=overdue&page=0&size=10&sort=createdAt,desc"
-```
-
-### Weather и Holiday Context
-
-Внешние API вызываются только backend-ом: Angular не обращается к Open-Meteo или Nager.Date напрямую. API keys не нужны. Для внешних запросов настроены connect/read timeout; при недоступности провайдера endpoint отвечает `200` со значением `available: false`, поэтому задачи и интерфейс продолжают работать.
-
-```text
-GET /api/context/weather?lat={latitude}&lon={longitude}
-GET /context/weather?lat={latitude}&lon={longitude}
-GET /api/context/holidays?country={ISO-2}&year={year}
-GET /context/holidays?country={ISO-2}&year={year}
-```
-
-Успешные holiday-ответы кэшируются в памяти приложения по стране и году.
-
-Проверка для Алматы и Казахстана:
-
-```bash
-curl "http://localhost:8080/api/context/weather?lat=43.2389&lon=76.8897"
-curl "http://localhost:8080/api/context/holidays?country=KZ&year=2026"
-```
-
-## Горячие клавиши
-
-```text
-/ - поиск
-Cmd/Ctrl + K - быстрое действие
-Cmd/Ctrl + Enter - сохранить
-Esc - закрыть окно
-? - горячие клавиши
-```
-
-## Импорт и экспорт
-
-Экспорт сохраняет текущий список задач в JSON.
-
-Импорт принимает `.json` файл со списком задач. Для каждой задачи используются поля `title`, `description`, `status`, `priority`, `dueDate`; некорректные или пустые элементы пропускаются.
-
-## Database migrations
-
-Схема управляется Flyway:
-
-```text
-src/main/resources/db/migration/V1__init_tasks.sql
-src/main/resources/db/migration/V2__add_task_tags.sql
-src/main/resources/db/migration/V3__harden_task_constraints.sql
-```
-
-Hibernate настроен на `ddl-auto: validate`, поэтому приложение проверяет соответствие entity и схемы вместо автоматического изменения таблиц.
-
-### Сброс dev-БД
-
-Если локальная схема устарела, пересоздайте БД. Следующий запуск backend применит все Flyway migrations с нуля:
-
-```bash
-psql -U postgres -d postgres -c "DROP DATABASE task_manager;"
-psql -U postgres -d postgres -c "CREATE DATABASE task_manager;"
-psql -U postgres -d postgres -c "GRANT ALL PRIVILEGES ON DATABASE task_manager TO task_user;"
-psql -U postgres -d task_manager -c "GRANT ALL ON SCHEMA public TO task_user;"
-```
-
-## Известные TODO
-
-- Автоматизировать clean-schema PostgreSQL/Flyway проверку через Testcontainers; сейчас этот сценарий подтверждён вручную на отдельной локальной схеме.
-- Добавить persistent/TTL cache для holiday context, если приложение будет запускаться в нескольких экземплярах.
-- Activity хранится локально в текущей browser-сессии и пока не имеет отдельного backend endpoint.
-- Bulk delete удаляет сразу после подтверждения; восстановление нескольких задач отдельной операцией не реализовано.
-
-## Запуск локально
-
-### Одной командой
-
-При запущенном локальном PostgreSQL и установленных frontend-зависимостях:
-
-```bash
-./scripts/dev.sh
-```
-
-Скрипт отключает Spring Docker Compose auto-start, запускает оба приложения и корректно завершает их по `Ctrl+C`:
-
-```text
-Backend:  http://localhost:8080
-Frontend: http://127.0.0.1:4200
-```
-
-Alias для текущей shell-сессии:
-
-```bash
-alias taskmanager='cd /Users/rakhman/IdeaProjects/rest-task && ./scripts/dev.sh'
-```
-
-Чтобы сохранить alias в `~/.zshrc`, выполните вручную:
-
-```bash
-echo "alias taskmanager='cd /Users/rakhman/IdeaProjects/rest-task && ./scripts/dev.sh'" >> ~/.zshrc
-source ~/.zshrc
-```
-
-Скрипт не меняет `~/.zshrc` автоматически.
-
-### Раздельный запуск
-
-В одном терминале:
-
-```bash
-SPRING_DOCKER_COMPOSE_ENABLED=false ./gradlew bootRun
-```
-
-В другом терминале:
-
-```bash
-cd frontend
-npm install
-npm start
-```
-
-## Проверка сборки
-
-Backend:
-
-```bash
-./gradlew clean build
-```
-
-Backend unit/controller tests:
+## Build checks
 
 ```bash
 ./gradlew test
 ```
 
-## API smoke test
-
-При запущенном backend и установленных `curl` и `jq`:
-
-```bash
-./scripts/smoke-test.sh
-```
-
-Скрипт проверяет CRUD, `Location`, совместимость `/tasks` и `/api/tasks`, context endpoints, validation `400` и missing id `404`. Временная задача удаляется автоматически. Для другого адреса используйте `TASK_API_URL`, `TASK_COMPAT_API_URL` и `TASK_CONTEXT_API_URL`.
-
-Frontend:
-
 ```bash
 cd frontend
-npm run build
-```
-
-Также можно проверить frontend typecheck:
-
-```bash
-cd frontend
+BACKEND_API_URL=https://example.invalid npm run build
 npm run typecheck
 ```
+
+```bash
+docker build -t task-manager-backend .
+```
+
+## Troubleshooting
+
+- `Could not resolve placeholder DB_URL`: проверьте `SPRING_PROFILES_ACTIVE=prod` и все обязательные backend variables.
+- Neon connection/SSL error: JDBC URL должен начинаться с `jdbc:postgresql://` и содержать `sslmode=require`.
+- Flyway validation error: используйте пустую Neon schema; не создавайте таблицы вручную перед первым запуском.
+- CORS error в браузере: добавьте точный Vercel origin без path в `APP_CORS_ALLOWED_ORIGINS` и redeploy backend.
+- Vercel build сообщает о `BACKEND_API_URL`: добавьте переменную для Production и Preview environments.
+- Angular route возвращает 404 после refresh: проверьте, что Vercel использует `frontend/vercel.json` и output directory `dist/task-manager-pulse-rail/browser`.
+- Render health check не проходит: откройте `/health`, проверьте `PORT` и startup logs приложения.
+
+## Known TODO
+
+- Добавить автоматическую clean-schema PostgreSQL/Flyway проверку через Testcontainers.
+- Добавить persistent/TTL cache для holiday context при горизонтальном масштабировании backend.
+- Добавить отдельный backend endpoint для activity history.

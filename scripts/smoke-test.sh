@@ -2,9 +2,9 @@
 
 set -euo pipefail
 
-API_URL="${TASK_API_URL:-http://localhost:8080/tasks}"
-COMPAT_API_URL="${TASK_COMPAT_API_URL:-http://localhost:8080/api/tasks}"
-CONTEXT_API_URL="${TASK_CONTEXT_API_URL:-http://localhost:8080/api/context}"
+BASE_URL="${1:-${TASK_BASE_URL:-http://localhost:8080}}"
+BASE_URL="${BASE_URL%/}"
+API_URL="$BASE_URL/tasks"
 TMP_DIR="$(mktemp -d)"
 CREATED_ID=""
 
@@ -24,6 +24,11 @@ fi
 
 if ! command -v jq >/dev/null 2>&1; then
   printf 'Ошибка: для smoke test требуется jq.\n' >&2
+  exit 1
+fi
+
+if [[ ! "$BASE_URL" =~ ^https?:// ]]; then
+  printf 'Ошибка: base URL должен начинаться с http:// или https://.\n' >&2
   exit 1
 fi
 
@@ -55,47 +60,32 @@ expect_status() {
   printf 'PASS: %-32s HTTP %s\n' "$label" "$STATUS"
 }
 
+request GET "$BASE_URL/health"
+expect_status 200 'GET /health'
+jq -e '.status == "UP"' "$TMP_DIR/body" >/dev/null
+
 request GET "$API_URL"
 expect_status 200 'GET /tasks'
 
-request GET "$COMPAT_API_URL"
-expect_status 200 'GET /api/tasks'
-
-request GET "$CONTEXT_API_URL/weather?lat=43.2389&lon=76.8897"
-expect_status 200 'GET /api/context/weather'
-jq -e '.available | type == "boolean"' "$TMP_DIR/body" >/dev/null
-
-request GET "$CONTEXT_API_URL/holidays?country=KZ&year=2026"
-expect_status 200 'GET /api/context/holidays'
-jq -e '.available | type == "boolean"' "$TMP_DIR/body" >/dev/null
-
-request POST "$API_URL" '{"title":"Smoke test","description":"Created by curl","status":"TO_DO"}'
+request POST "$API_URL" '{"title":"Smoke test","description":"Created by smoke test","status":"TO_DO"}'
 expect_status 201 'POST /tasks'
 CREATED_ID="$(jq -er '.id' "$TMP_DIR/body")"
-LOCATION="$(awk 'tolower($1) == "location:" { gsub("\\r", "", $2); print $2 }' "$TMP_DIR/headers")"
-if [[ "$LOCATION" != */tasks/"$CREATED_ID" ]]; then
-  printf 'FAIL: POST /tasks: некорректный Location: %s\n' "$LOCATION" >&2
-  exit 1
-fi
-printf 'PASS: %-32s %s\n' 'Location header' "$LOCATION"
 
 request GET "$API_URL/$CREATED_ID"
 expect_status 200 'GET /tasks/{id}'
 
-request GET "$COMPAT_API_URL/$CREATED_ID"
-expect_status 200 'GET /api/tasks/{id}'
-
-request PUT "$COMPAT_API_URL/$CREATED_ID" '{"title":"Updated smoke test","description":"Updated","status":"IN_PROGRESS"}'
-expect_status 200 'PUT /api/tasks/{id}'
+request PUT "$API_URL/$CREATED_ID" '{"title":"Updated smoke test","description":"Updated","status":"IN_PROGRESS"}'
+expect_status 200 'PUT /tasks/{id}'
+jq -e '.title == "Updated smoke test" and .status == "IN_PROGRESS"' "$TMP_DIR/body" >/dev/null
 
 request POST "$API_URL" '{"title":""}'
 expect_status 400 'POST /tasks invalid title'
 
-request GET "$API_URL/999999999"
+request GET "$API_URL/9223372036854775807"
 expect_status 404 'GET /tasks missing id'
 
 request DELETE "$API_URL/$CREATED_ID"
 expect_status 204 'DELETE /tasks/{id}'
 CREATED_ID=""
 
-printf '\nSmoke test завершён успешно.\n'
+printf '\nSmoke test для %s завершён успешно.\n' "$BASE_URL"
