@@ -1,184 +1,252 @@
 # Task Manager
 
-Full-stack Task Manager: Java 17, Spring Boot, PostgreSQL, Flyway и Angular. Backend публикует совместимые API `/tasks` и `/api/tasks`, frontend реализует Pulse Rail UI с фильтрами, массовыми действиями, тегами, календарём и контекстом погоды/праздников.
+> Full-stack приложение для управления задачами с production-like backend и Angular-интерфейсом в стиле **Pulse Rail**.
 
-## Local run
+Task Manager поддерживает полный жизненный цикл задач: создание, редактирование, удаление, фильтрацию, группировку по статусам, календарное планирование, массовые действия и просмотр активности.
 
-Требования: Java 17, Node.js/npm и PostgreSQL.
+## Содержание
 
-Одной командой после установки frontend-зависимостей:
+- [Технологии](#технологии)
+- [Возможности](#возможности)
+- [Модель задачи](#модель-задачи)
+- [Backend API](#backend-api)
+- [Валидация и ошибки](#валидация-и-ошибки)
+- [База данных](#база-данных)
+- [Frontend и Pulse Rail UI](#frontend-и-pulse-rail-ui)
+- [Контекстные функции](#контекстные-функции)
+- [UX и доступность](#ux-и-доступность)
+- [Тестирование](#тестирование)
+- [Архитектура](#архитектура)
+- [Roadmap](#roadmap)
 
-```bash
-cd frontend && npm install && cd ..
-./scripts/dev.sh
-```
+## Технологии
 
-Или раздельно:
+| Слой | Технологии |
+|---|---|
+| Backend | Java 17, Spring Boot, Spring Data JPA, Spring Validation, Gradle |
+| Frontend | Angular, TypeScript, RxJS, Reactive Forms, SCSS, Standalone Components |
+| Database | PostgreSQL, Flyway, Hibernate Schema Validation |
+| Infrastructure | Docker, Render, Vercel, Neon-ready configuration |
 
-```bash
-SPRING_PROFILES_ACTIVE=dev SPRING_DOCKER_COMPOSE_ENABLED=false ./gradlew bootRun
-```
+## Возможности
 
-```bash
-cd frontend
-npm start
-```
+### Управление задачами
 
-Backend будет доступен на `http://localhost:8080`, frontend — на `http://127.0.0.1:4200`. Dev server проксирует `/api` на backend через `frontend/proxy.conf.json`.
+- Создание, просмотр, редактирование и удаление задач.
+- Частичное обновление отдельных полей.
+- Дублирование задач.
+- Массовые операции.
+- Группировка по статусам `TO_DO`, `IN_PROGRESS` и `DONE`.
 
-## Local PostgreSQL setup
+### Поиск и фильтрация
 
-Создайте локальные роль и БД, если они ещё не существуют:
+- Фильтрация по статусу, приоритету, тегу и сроку.
+- Полнотекстовый поиск.
+- Сортировка и пагинация.
+- Быстрые фильтры с количеством задач и активным состоянием.
 
-```bash
-psql -U postgres -d postgres -c "CREATE USER task_user WITH PASSWORD 'task_password';"
-psql -U postgres -d postgres -c "CREATE DATABASE task_manager OWNER task_user;"
-psql -U postgres -d task_manager -c "GRANT ALL ON SCHEMA public TO task_user;"
-```
+### Рабочие экраны
 
-Профиль `dev` использует эти значения по умолчанию. Их можно переопределить через `DB_URL`, `DB_USER` и `DB_PASSWORD`. Для старой локальной схемы включён Flyway baseline с версии 1.
+- Task Board со статусными rails.
+- Calendar с группировкой задач по срокам.
+- Activity со сводными метриками и локальной историей действий.
+- Command Palette и быстрые действия.
 
-Для чистого пересоздания dev-БД:
+## Модель задачи
 
-```bash
-psql -U postgres -d postgres -c "DROP DATABASE task_manager;"
-psql -U postgres -d postgres -c "CREATE DATABASE task_manager OWNER task_user;"
-psql -U postgres -d task_manager -c "GRANT ALL ON SCHEMA public TO task_user;"
-```
+| Поле | Назначение |
+|---|---|
+| `id` | Уникальный идентификатор |
+| `title` | Название задачи |
+| `description` | Подробное описание |
+| `status` | `TO_DO`, `IN_PROGRESS` или `DONE` |
+| `priority` | Приоритет задачи |
+| `dueDate` | Срок выполнения |
+| `tags` | Набор тегов |
+| `createdAt` | Дата создания |
+| `updatedAt` | Дата последнего изменения |
+| `completedAt` | Дата завершения |
 
-## Deploy database to Neon
+## Backend API
 
-1. Создайте проект и пустую PostgreSQL database в Neon.
-2. Возьмите host, database, user и password из Neon connection details.
-3. Преобразуйте URL в JDBC-формат, сохранив SSL:
-
-```env
-DB_URL=jdbc:postgresql://<neon-host>/<database>?sslmode=require
-DB_USER=<neon-user>
-DB_PASSWORD=<neon-password>
-```
-
-Не добавляйте реальные значения в Git. Production-профиль отключает Flyway baseline, поэтому на чистой Neon БД последовательно применяются `V1__init_tasks.sql`, `V2__add_task_tags.sql` и `V3__harden_task_constraints.sql`; затем Hibernate проверяет схему в режиме `validate`.
-
-## Backend deploy on Render
-
-Вариант через dashboard:
-
-1. Создайте **Web Service** и подключите GitHub repository.
-2. Выберите runtime **Docker** и root directory — корень проекта.
-3. Render использует корневой `Dockerfile`; frontend в backend image не собирается.
-4. Добавьте production variables из раздела ниже.
-5. Укажите health check path `/health`.
-6. После деплоя проверьте `GET https://<backend-domain>/tasks` и `POST https://<backend-domain>/tasks`.
-
-В репозитории также есть `render.yaml`. Секретные значения для полей с `sync: false` задаются только в Render dashboard. Render передаёт порт через `PORT`, Spring Boot читает его автоматически.
-
-Локальная проверка container image:
-
-```bash
-docker build -t task-manager-backend .
-docker run --rm -p 8080:8080 --env-file .env task-manager-backend
-```
-
-## Deploy frontend to Vercel
-
-1. Импортируйте тот же GitHub repository в Vercel.
-2. Укажите root directory `frontend`.
-3. Build command: `npm run build`.
-4. Output directory: `dist/task-manager-pulse-rail/browser`.
-5. Добавьте build environment variable:
-
-```env
-BACKEND_API_URL=https://<backend-domain>
-```
-
-URL указывается без `/api` и без завершающего `/`. Перед production build скрипт создаёт Angular environment с `${BACKEND_API_URL}/api/tasks` и `${BACKEND_API_URL}/api/context`. Если переменная отсутствует на Vercel, build завершается с понятной ошибкой; localhost в production bundle не подставляется.
-
-`frontend/vercel.json` задаёт Angular output и SPA fallback. Локальный proxy не изменён. После получения Vercel domain добавьте его в `APP_CORS_ALLOWED_ORIGINS` backend-сервиса и выполните redeploy backend.
-
-## Environment variables
-
-Backend production variables:
-
-```env
-SPRING_PROFILES_ACTIVE=prod
-SPRING_DOCKER_COMPOSE_ENABLED=false
-PORT=8080
-DB_URL=jdbc:postgresql://<neon-host>/<database>?sslmode=require
-DB_USER=<neon-user>
-DB_PASSWORD=<neon-password>
-APP_CORS_ALLOWED_ORIGINS=https://<frontend-domain>.vercel.app,http://localhost:4200,http://127.0.0.1:4200
-```
-
-Frontend build variable:
-
-```env
-BACKEND_API_URL=https://<backend-domain>
-```
-
-Шаблон backend-переменных находится в `.env.example` и не содержит реальных credentials. Production-профиль не имеет local database defaults: без `DB_URL`, `DB_USER`, `DB_PASSWORD` и `APP_CORS_ALLOWED_ORIGINS` приложение не стартует.
-
-## API
-
-Основные маршруты доступны на обоих base path:
+API доступен через два совместимых base path:
 
 ```text
-GET    /tasks
-POST   /tasks
-GET    /tasks/{id}
-PUT    /tasks/{id}
-PATCH  /tasks/{id}
-DELETE /tasks/{id}
-
-GET    /api/tasks
-POST   /api/tasks
-GET    /api/tasks/{id}
-PUT    /api/tasks/{id}
-PATCH  /api/tasks/{id}
-DELETE /api/tasks/{id}
+/tasks
+/api/tasks
 ```
 
-Дополнительно доступны duplicate/bulk operations, фильтры `status`, `priority`, `tag`, `q`, `due`, пагинация, а также `/api/context/weather` и `/api/context/holidays`. Render health check: `GET /health` → `{"status":"UP"}`.
+### Основные endpoints
 
-## Smoke test
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| `GET` | `/tasks` | Получить список задач |
+| `POST` | `/tasks` | Создать задачу |
+| `GET` | `/tasks/{id}` | Получить задачу по ID |
+| `PUT` | `/tasks/{id}` | Полностью обновить задачу |
+| `PATCH` | `/tasks/{id}` | Частично обновить задачу |
+| `DELETE` | `/tasks/{id}` | Удалить задачу |
 
-Требуются `curl` и `jq`. Скрипт принимает backend base URL без `/tasks`:
+Те же маршруты доступны через `/api/tasks`.
 
-```bash
-./scripts/smoke-test.sh http://localhost:8080
-./scripts/smoke-test.sh https://<backend-domain>
+Дополнительно backend поддерживает:
+
+- duplicate endpoint;
+- bulk operations;
+- фильтрацию, пагинацию и сортировку;
+- health check;
+- context endpoints для погоды и праздников.
+
+## Валидация и ошибки
+
+Backend валидирует входные данные на уровне DTO:
+
+- `title` обязателен и ограничен по длине;
+- `description` ограничен по длине;
+- `status` может быть опциональным;
+- `priority` имеет значение по умолчанию;
+- количество тегов и длина каждого тега ограничены.
+
+Ошибки возвращаются в едином формате:
+
+```json
+{
+  "timestamp": "...",
+  "status": 400,
+  "error": "Validation Failed",
+  "message": "Request validation failed",
+  "errors": {
+    "title": "must not be blank"
+  }
+}
 ```
 
-Он проверяет health, полный CRUD через `/tasks`, validation `400` и missing id `404`, а временную задачу удаляет даже при ранней ошибке.
+Обрабатываются ошибки валидации, отсутствующие задачи, некорректные enum-значения, нарушения целостности данных и непредвиденные исключения. Stack trace клиенту не возвращается.
 
-## Build checks
+## База данных
 
-```bash
-./gradlew test
+Схема PostgreSQL управляется через Flyway:
+
+1. Создание основной таблицы задач.
+2. Добавление тегов.
+3. Усиление constraints и добавление индексов.
+
+Hibernate работает в режиме проверки схемы:
+
+```properties
+spring.jpa.hibernate.ddl-auto=validate
 ```
 
-```bash
-cd frontend
-BACKEND_API_URL=https://example.invalid npm run build
-npm run typecheck
+Приложение не изменяет production-схему неявно: структура базы определяется миграциями, после чего Hibernate проверяет её соответствие entity-модели.
+
+## Frontend и Pulse Rail UI
+
+Angular-приложение построено вокруг трёх горизонтальных статусных rails:
+
+```text
+TO DO  →  IN PROGRESS  →  DONE
 ```
 
-```bash
-docker build -t task-manager-backend .
+Каждый rail содержит цветовой блок статуса, счётчик, список задач и компактное пустое состояние. Строка задачи показывает:
+
+- checkbox и status marker;
+- название и описание;
+- priority badge;
+- срок выполнения;
+- теги;
+- меню действий.
+
+Основные элементы интерфейса:
+
+- левый sidebar;
+- верхняя панель с поиском и быстрыми действиями;
+- quick add и task dialog;
+- filters, calendar и activity screens;
+- command palette;
+- loading, empty и error states;
+- адаптивная mobile-компоновка.
+
+### Calendar
+
+Календарь распределяет задачи по секциям:
+
+- сегодня;
+- завтра;
+- на этой неделе;
+- позже;
+- без даты;
+- просрочено.
+
+При группировке учитываются `dueDate`, праздники и выходные.
+
+### Activity
+
+Activity screen содержит summary metrics, timeline, фильтры активности, empty state и отдельную mobile-вкладку. Текущая история действий хранится локально в browser session.
+
+## Контекстные функции
+
+### Weather Context
+
+Backend получает погодные данные из внешнего API и возвращает frontend нормализованный ответ. UI отображает температуру, состояние погоды, вероятность осадков и fallback, если provider недоступен.
+
+### Holiday Context
+
+Backend загружает список праздников для календаря. Frontend показывает holiday/weekend markers и badges у задач.
+
+> Сбой внешнего context API не блокирует Task Manager: задачи продолжают загружаться и оставаться доступными для редактирования.
+
+## UX и доступность
+
+- Responsive layout и компактный mobile-режим.
+- Состояния `hover`, `focus`, `active` и `focus-visible`.
+- Keyboard shortcuts и command palette.
+- Управление фокусом в диалогах.
+- Loading, fallback, empty и graceful error states.
+- Быстрое создание, редактирование, удаление и дублирование.
+- Смена статуса, массовый выбор и фильтрация.
+
+## Тестирование
+
+Backend-тесты покрывают controller- и service-слои:
+
+- CRUD и частичное обновление;
+- validation errors;
+- missing ID и enum errors;
+- service logic и mapping;
+- фильтрацию.
+
+Smoke test проверяет deployed или локальный backend по HTTP:
+
+- health endpoint;
+- полный CRUD;
+- validation response `400`;
+- missing ID response `404`.
+
+## Архитектура
+
+```text
+rest-task/
+├── src/main/java/...       # Spring Boot backend
+│   ├── controller
+│   ├── service
+│   ├── repository
+│   ├── dto
+│   ├── entity
+│   ├── exception
+│   └── config
+├── src/main/resources/
+│   └── db/migration        # Flyway migrations
+├── frontend/src/app/       # Angular frontend
+│   ├── core
+│   └── features/tasks
+└── scripts                 # Dev и smoke-test scripts
 ```
 
-## Troubleshooting
+Backend использует классическое разделение на controller, service, repository, DTO и entity. Frontend организован по feature-first принципу: core models/services и изолированные task-компоненты.
 
-- `Could not resolve placeholder DB_URL`: проверьте `SPRING_PROFILES_ACTIVE=prod` и все обязательные backend variables.
-- Neon connection/SSL error: JDBC URL должен начинаться с `jdbc:postgresql://` и содержать `sslmode=require`.
-- Flyway validation error: используйте пустую Neon schema; не создавайте таблицы вручную перед первым запуском.
-- CORS error в браузере: добавьте точный Vercel origin без path в `APP_CORS_ALLOWED_ORIGINS` и redeploy backend.
-- Vercel build сообщает о `BACKEND_API_URL`: добавьте переменную для Production и Preview environments.
-- Angular route возвращает 404 после refresh: проверьте, что Vercel использует `frontend/vercel.json` и output directory `dist/task-manager-pulse-rail/browser`.
-- Render health check не проходит: откройте `/health`, проверьте `PORT` и startup logs приложения.
+## Roadmap
 
-## Known TODO
-
-- Добавить автоматическую clean-schema PostgreSQL/Flyway проверку через Testcontainers.
-- Добавить persistent/TTL cache для holiday context при горизонтальном масштабировании backend.
-- Добавить отдельный backend endpoint для activity history.
+- [ ] Добавить persistent backend activity history.
+- [ ] Добавить Testcontainers для проверки миграций на чистой PostgreSQL-схеме.
+- [ ] Добавить persistent или TTL cache для Holiday Context при масштабировании.
+- [ ] Расширить observability внешних context API.
