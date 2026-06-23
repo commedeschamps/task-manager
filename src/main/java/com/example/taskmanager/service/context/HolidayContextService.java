@@ -26,7 +26,7 @@ public class HolidayContextService {
         try {
             return cache.computeIfAbsent(key, ignored -> load(country, year));
         } catch (RuntimeException exception) {
-            log.warn("Nager.Date request failed for {}/{}: {}", country, year, exception.getMessage());
+            log.warn("Nager.Date failed: {} {}", exception.getClass().getSimpleName(), exception.getMessage());
             return HolidayContextResponse.unavailable(country, year);
         }
     }

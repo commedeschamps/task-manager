@@ -60,4 +60,14 @@ class HolidayContextServiceTest {
         assertThat(second.available()).isFalse();
         verify(holidayClient, times(2)).fetch("KZ", 2026);
     }
+
+    @Test
+    void returnsAvailableTrueWhenProviderHasNoHolidays() {
+        when(holidayClient.fetch("KZ", 2026)).thenReturn(List.of());
+
+        HolidayContextResponse response = holidayContextService.getHolidays("KZ", 2026);
+
+        assertThat(response.available()).isTrue();
+        assertThat(response.holidays()).isEmpty();
+    }
 }

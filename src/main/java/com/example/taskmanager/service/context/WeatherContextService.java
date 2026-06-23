@@ -40,7 +40,7 @@ public class WeatherContextService {
                     true
             );
         } catch (RuntimeException exception) {
-            log.warn("Open-Meteo request failed: {}", exception.getMessage());
+            log.warn("Open-Meteo failed: {} {}", exception.getClass().getSimpleName(), exception.getMessage());
             return WeatherContextResponse.unavailable();
         }
     }

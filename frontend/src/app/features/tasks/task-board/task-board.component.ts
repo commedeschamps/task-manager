@@ -226,6 +226,8 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
   readonly holidays = signal<HolidayContext | null>(null);
   readonly weatherLoading = signal(true);
   readonly holidaysLoading = signal(true);
+  readonly weatherBackendUnavailable = signal(false);
+  readonly holidaysBackendUnavailable = signal(false);
 
   readonly quickFilters: QuickFilter[] = [
     { id: 'all', label: 'Все задачи', description: 'Полный список', status: 'ALL', date: 'ALL', priority: 'ALL' },
@@ -629,16 +631,20 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
   loadContext(): void {
     this.weatherLoading.set(true);
     this.holidaysLoading.set(true);
+    this.weatherBackendUnavailable.set(false);
+    this.holidaysBackendUnavailable.set(false);
 
     this.contextService.getWeather(43.2389, 76.8897)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (weather) => {
           this.weather.set(weather);
+          this.weatherBackendUnavailable.set(false);
           this.weatherLoading.set(false);
         },
         error: () => {
           this.weather.set(this.weatherFallback());
+          this.weatherBackendUnavailable.set(true);
           this.weatherLoading.set(false);
         }
       });
@@ -648,6 +654,7 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (holidays) => {
           this.holidays.set(holidays);
+          this.holidaysBackendUnavailable.set(false);
           this.holidaysLoading.set(false);
         },
         error: () => {
@@ -657,6 +664,7 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
             available: false,
             holidays: []
           });
+          this.holidaysBackendUnavailable.set(true);
           this.holidaysLoading.set(false);
         }
       });

@@ -155,6 +155,8 @@
             <span class="context-card__icon" aria-hidden="true"><svg lucideCloudSun size="18" strokeWidth="2"></svg></span>
             @if (weatherLoading()) {
               <div class="context-card__skeleton"><span></span><span></span></div>
+            } @else if (weatherBackendUnavailable()) {
+              <div><small>Контекст недоступен</small><strong>Backend не отвечает</strong><span>Задачи продолжают работать</span></div>
             } @else if (weather()?.available) {
               <div>
                 <small>Погода</small>
@@ -170,6 +172,10 @@
             <span class="context-card__icon" aria-hidden="true"><svg lucideCalendar size="18" strokeWidth="2"></svg></span>
             @if (holidaysLoading()) {
               <div class="context-card__skeleton"><span></span><span></span></div>
+            } @else if (holidaysBackendUnavailable()) {
+              <div><small>Контекст недоступен</small><strong>Backend не отвечает</strong><span>Задачи продолжают работать</span></div>
+            } @else if (!holidays()?.available) {
+              <div><small>Праздники/выходные</small><strong>Временно недоступны</strong><span>Задачи продолжают работать</span></div>
             } @else {
               <div><small>Праздники/выходные</small><strong>{{ holidayContextLabel() }}</strong><span>{{ taskCountLabel(nonWorkingCount()) }} на нерабочие дни</span></div>
             }
