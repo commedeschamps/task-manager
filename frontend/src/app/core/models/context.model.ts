@@ -10,6 +10,18 @@ export interface WeatherContext {
   available: boolean;
 }
 
+export interface GeocodeResult {
+  name: string;
+  country: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface GeocodeContext {
+  available: boolean;
+  results: GeocodeResult[];
+}
+
 export interface Holiday {
   date: string;
   localName: string;

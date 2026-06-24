@@ -27,6 +27,15 @@ public class ExternalApiConfig {
     }
 
     @Bean
+    @Qualifier("openMeteoGeocodingRestClient")
+    RestClient openMeteoGeocodingRestClient(
+            @Value("${external-api.open-meteo-geocoding.base-url}") String baseUrl,
+            @Value("${external-api.timeout:3s}") Duration timeout
+    ) {
+        return restClient(baseUrl, timeout, "Open-Meteo Geocoding");
+    }
+
+    @Bean
     @Qualifier("nagerDateRestClient")
     RestClient nagerDateRestClient(
             @Value("${external-api.nager-date.base-url}") String baseUrl,
@@ -45,14 +54,13 @@ public class ExternalApiConfig {
                 .baseUrl(baseUrl)
                 .requestFactory(requestFactory)
                 .requestInterceptor((request, body, execution) -> {
-                    log.info("Calling {}: {}", provider, request.getURI());
+                    log.debug("Calling {}", provider);
                     try {
                         var response = execution.execute(request, body);
-                        log.info("{} response status: {}", provider, response.getStatusCode().value());
+                        log.debug("{} response status: {}", provider, response.getStatusCode().value());
                         return response;
                     } catch (IOException | RuntimeException exception) {
-                        log.warn("{} failed: {} {}", provider,
-                                exception.getClass().getSimpleName(), exception.getMessage());
+                        log.warn("{} request failed: {}", provider, exception.getClass().getSimpleName());
                         throw exception;
                     }
                 })

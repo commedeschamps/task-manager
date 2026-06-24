@@ -1,0 +1,74 @@
+<main class="auth-page auth-shell">
+  <div class="auth-frame">
+    <nav class="auth-sidebar" aria-label="Навигация Task Manager">
+      <span class="auth-sidebar__logo"><img src="assets/auth/app-logo.svg" alt="Task Manager"></span>
+      <span class="auth-sidebar__icon auth-sidebar__icon--muted"><svg lucideActivity size="22" strokeWidth="1.8" aria-hidden="true"></svg></span>
+      <span class="auth-sidebar__icon auth-sidebar__icon--muted"><svg lucideCalendarDays size="22" strokeWidth="1.8" aria-hidden="true"></svg></span>
+      <span class="auth-sidebar__icon auth-sidebar__icon--muted"><svg lucideSlidersHorizontal size="22" strokeWidth="1.8" aria-hidden="true"></svg></span>
+      <span class="auth-sidebar__spacer"></span>
+      <span class="auth-sidebar__icon auth-sidebar__icon--muted"><svg lucideSettings size="22" strokeWidth="1.8" aria-hidden="true"></svg></span>
+    </nav>
+
+    <section class="auth-main">
+      <section class="auth-hero" aria-labelledby="welcome-title">
+        <div class="auth-kicker"><svg lucideSparkles size="16" strokeWidth="2" aria-hidden="true"></svg>Организуйте день. Достигайте большего.</div>
+        <h1 id="welcome-title" class="auth-title">Добро пожаловать<br>в Task Manager</h1>
+        <p class="auth-subtitle">Планируйте задачи, концентрируйтесь на важном<br>и достигайте целей каждый день.</p>
+
+        <div class="auth-features">
+          <article><img src="assets/auth/focus-bolt.svg" alt=""><div><strong>Фокус на главном</strong><span>Выделяйте приоритеты<br>и не отвлекайтесь.</span></div></article>
+          <article><img src="assets/auth/calendar-badge.svg" alt=""><div><strong>Календарь</strong><span>Планируйте день<br>и соблюдайте дедлайны.</span></div></article>
+          <article><img src="assets/auth/quick-action.svg" alt=""><div><strong>Быстрые действия</strong><span>Создавайте задачи<br>за секунды.</span></div></article>
+        </div>
+
+        <img class="auth-board-preview" src="assets/auth/auth-board-mini.svg" alt="Пример доски задач">
+
+        <div class="auth-security">
+          <img src="assets/auth/shield.svg" alt="">
+          <div><strong>Ваши данные защищены</strong><span>Мы используем безопасную авторизацию и лучшие практики безопасности.</span></div>
+        </div>
+      </section>
+
+      <section class="auth-panel" aria-label="Авторизация">
+        <form class="auth-card" [class.auth-card--register]="mode() === 'register'" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          <div class="auth-tabs" role="tablist" aria-label="Тип авторизации">
+            <button type="button" role="tab" [attr.aria-selected]="mode() === 'login'" [class.is-active]="mode() === 'login'" (click)="switchMode('login')">Вход</button>
+            <button type="button" role="tab" [attr.aria-selected]="mode() === 'register'" [class.is-active]="mode() === 'register'" (click)="switchMode('register')">Регистрация</button>
+          </div>
+
+          <label class="auth-field">
+            <span>Имя пользователя</span>
+            <span class="auth-input-wrap" [class.has-error]="usernameError()"><svg lucideUserRound size="19" strokeWidth="1.8" aria-hidden="true"></svg><input formControlName="username" type="text" autocomplete="username" placeholder="Введите имя пользователя" aria-describedby="username-error"></span>
+            @if (usernameError(); as error) { <small id="username-error" class="auth-field__error">{{ error }}</small> }
+            @else if (mode() === 'register') { <small class="auth-field__hint">3-32 символа: латиница, цифры, точка, дефис или подчёркивание.</small> }
+          </label>
+
+          <label class="auth-field">
+            <span>Пароль</span>
+            <span class="auth-input-wrap" [class.has-error]="passwordError()">
+              <svg lucideLockKeyhole size="19" strokeWidth="1.8" aria-hidden="true"></svg>
+              <input formControlName="password" [type]="passwordVisible() ? 'text' : 'password'" [autocomplete]="mode() === 'login' ? 'current-password' : 'new-password'" placeholder="Введите пароль" aria-describedby="password-error">
+              <button type="button" class="auth-eye" [attr.aria-label]="passwordVisible() ? 'Скрыть пароль' : 'Показать пароль'" (click)="passwordVisible.set(!passwordVisible())">
+                @if (passwordVisible()) { <svg lucideEyeOff size="19" strokeWidth="1.8" aria-hidden="true"></svg> } @else { <svg lucideEye size="19" strokeWidth="1.8" aria-hidden="true"></svg> }
+              </button>
+            </span>
+            @if (passwordError(); as error) { <small id="password-error" class="auth-field__error">{{ error }}</small> }
+            @else if (mode() === 'register') { <small class="auth-field__hint">Минимум 8 символов, включая буквы и цифры.</small> }
+          </label>
+
+          @if (serverError(); as error) { <div class="auth-server-error" role="alert">{{ error }}</div> }
+
+          <button class="auth-primary" type="submit" [disabled]="loading()">
+            <span>{{ loading() ? 'Подождите…' : submitLabel() }}</span>
+            @if (!loading()) { <svg lucideArrowRight size="19" strokeWidth="2" aria-hidden="true"></svg> } @else { <span class="auth-spinner" aria-hidden="true"></span> }
+          </button>
+
+          <p class="auth-footer">
+            {{ mode() === 'login' ? 'Нет аккаунта?' : 'Уже есть аккаунт?' }}
+            <button type="button" (click)="switchMode(mode() === 'login' ? 'register' : 'login')">{{ mode() === 'login' ? 'Зарегистрироваться' : 'Войти' }}</button>
+          </p>
+        </form>
+      </section>
+    </section>
+  </div>
+</main>

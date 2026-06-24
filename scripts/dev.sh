@@ -46,9 +46,19 @@ printf 'Backend:  http://localhost:8080\n'
 printf 'Frontend: http://127.0.0.1:4200\n'
 printf 'Остановка: Ctrl+C\n\n'
 
+if [[ -z "${JWT_SECRET:-}" ]]; then
+  if ! command -v openssl >/dev/null 2>&1; then
+    printf 'Ошибка: задайте JWT_SECRET или установите openssl.\n' >&2
+    exit 1
+  fi
+  JWT_SECRET="$(openssl rand -base64 64)"
+  export JWT_SECRET
+  printf 'Для локального запуска создан временный JWT secret. После перезапуска сессии сбросятся.\n\n'
+fi
+
 (
   cd "$ROOT_DIR"
-  SPRING_PROFILES_ACTIVE=dev SPRING_DOCKER_COMPOSE_ENABLED=false ./gradlew bootRun
+  SPRING_PROFILES_ACTIVE=dev SPRING_DOCKER_COMPOSE_ENABLED=false AUTH_COOKIE_SECURE=false AUTH_COOKIE_SAME_SITE=Lax ./gradlew bootRun
 ) &
 BACKEND_PID=$!
 

@@ -11,6 +11,7 @@ import com.example.taskmanager.exception.TaskNotFoundException;
 import com.example.taskmanager.exception.InvalidTaskRequestException;
 import com.example.taskmanager.repository.TaskRepository;
 import com.example.taskmanager.service.TaskService;
+import com.example.taskmanager.service.auth.CurrentUserService;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.util.LinkedHashSet;
@@ -36,11 +37,13 @@ public class TaskServiceImpl implements TaskService {
     private static final Set<String> ALLOWED_DUE_FILTERS = Set.of("today", "overdue", "week", "none");
 
     private final TaskRepository taskRepository;
+    private final CurrentUserService currentUserService;
 
     @Override
     @Transactional
     public TaskResponse create(TaskRequest request) {
         Task task = new Task();
+        task.setOwner(currentUserService.currentUser());
         task.setTitle(normalizeTitle(request.getTitle()));
         task.setDescription(normalizeDescription(request.getDescription()));
         task.setStatus(request.getStatus() == null ? TaskStatus.TO_DO : request.getStatus());
@@ -63,7 +66,9 @@ public class TaskServiceImpl implements TaskService {
             Pageable pageable
     ) {
         validatePageable(pageable);
+        Long userId = currentUserService.currentUserId();
         Specification<Task> specification = buildSpecification(
+                userId,
                 status,
                 priority,
                 normalizeFilterTag(tag),
@@ -128,6 +133,7 @@ public class TaskServiceImpl implements TaskService {
     public TaskResponse duplicate(Long id) {
         Task source = findTask(id);
         Task copy = new Task();
+        copy.setOwner(source.getOwner());
         copy.setTitle(copyTitle(source.getTitle()));
         copy.setDescription(source.getDescription());
         copy.setStatus(TaskStatus.TO_DO);
@@ -147,7 +153,7 @@ public class TaskServiceImpl implements TaskService {
         if (request.getIds().size() > 100) {
             throw new InvalidTaskRequestException("Bulk request can contain at most 100 task ids");
         }
-        List<Task> tasks = taskRepository.findAllById(request.getIds());
+        List<Task> tasks = taskRepository.findAllByIdInAndOwnerId(request.getIds(), currentUserService.currentUserId());
         Set<Long> foundIds = tasks.stream().map(Task::getId).collect(java.util.stream.Collectors.toSet());
         LinkedHashSet<Long> missingIds = new LinkedHashSet<>(request.getIds());
         missingIds.removeAll(foundIds);
@@ -215,7 +221,7 @@ public class TaskServiceImpl implements TaskService {
     }
 
     private Task findTask(Long id) {
-        return taskRepository.findById(id)
+        return taskRepository.findByIdAndOwnerId(id, currentUserService.currentUserId())
                 .orElseThrow(() -> new TaskNotFoundException(id));
     }
 
@@ -279,6 +285,7 @@ public class TaskServiceImpl implements TaskService {
     }
 
     private Specification<Task> buildSpecification(
+            Long userId,
             TaskStatus status,
             TaskPriority priority,
             String tag,
@@ -287,6 +294,8 @@ public class TaskServiceImpl implements TaskService {
     ) {
         return (root, criteriaQuery, builder) -> {
             var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
+
+            predicates.add(builder.equal(root.get("owner").get("id"), userId));
 
             if (status != null) {
                 predicates.add(builder.equal(root.get("status"), status));

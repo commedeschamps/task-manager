@@ -16,10 +16,38 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
+import org.springframework.security.access.AccessDeniedException;
 
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler({BadCredentialsException.class, InvalidRefreshTokenException.class,
+            AuthenticationCredentialsNotFoundException.class})
+    public ResponseEntity<ErrorResponse> handleUnauthorized(RuntimeException exception) {
+        String message = exception instanceof BadCredentialsException
+                ? "Invalid username or password"
+                : "Authentication required";
+        return buildResponse(HttpStatus.UNAUTHORIZED, "Unauthorized", message, null);
+    }
+
+    @ExceptionHandler(DuplicateUsernameException.class)
+    public ResponseEntity<ErrorResponse> handleDuplicateUsername(DuplicateUsernameException exception) {
+        return buildResponse(HttpStatus.CONFLICT, "Conflict", exception.getMessage(), null);
+    }
+
+    @ExceptionHandler(TooManyLoginAttemptsException.class)
+    public ResponseEntity<ErrorResponse> handleTooManyAttempts(TooManyLoginAttemptsException exception) {
+        return buildResponse(HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests", exception.getMessage(), null);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException exception) {
+        return buildResponse(HttpStatus.FORBIDDEN, "Forbidden", "Access denied", null);
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException exception) {
@@ -55,6 +83,18 @@ public class GlobalExceptionHandler {
                 exception.getMessage(),
                 null
         );
+    }
+
+    @ExceptionHandler(InvalidContextRequestException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidContextRequest(InvalidContextRequestException exception) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "Bad Request", exception.getMessage(), null);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingParameter(MissingServletRequestParameterException exception) {
+        String message = "Missing required parameter '" + exception.getParameterName() + "'";
+        return buildResponse(HttpStatus.BAD_REQUEST, "Bad Request", message,
+                Map.of(exception.getParameterName(), message));
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)

@@ -65,31 +65,36 @@
   box-sizing: border-box;
 }
 
-html {
-  width: 100%;
-  min-width: 320px;
-  height: 100%;
-  min-height: 100%;
-  background: var(--pr-paper);
-}
-
-body {
-  width: 100%;
-  min-width: 320px;
-  height: 100%;
-  min-height: 100%;
+html, body {
   margin: 0;
-  overflow: hidden;
+  min-height: 100%;
   background: var(--pr-paper);
   color: var(--pr-ink);
   font-family: var(--font-ui);
   letter-spacing: 0;
 }
 
+html {
+  width: 100%;
+  min-width: 320px;
+}
+
+body {
+  width: 100%;
+  min-width: 320px;
+  overflow: hidden;
+}
+
 app-root {
   display: block;
   width: 100%;
-  height: 100dvh;
+  min-height: 100vh;
+}
+
+.auth-page {
+  width: 100vw;
+  min-height: 100vh;
+  overflow: hidden;
 }
 
 button,
@@ -281,8 +286,8 @@ img {
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  padding: 10px 18px;
+  gap: 10px;
+  padding: 8px 18px;
   border-bottom: 1px solid var(--pr-line);
   background: var(--pr-paper);
   animation: context-enter var(--motion-slow) var(--motion-ease);
@@ -290,14 +295,17 @@ img {
 
 .context-card {
   min-width: 0;
-  min-height: 74px;
+  height: 88px;
+  min-height: 88px;
+  max-height: 88px;
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
+  grid-template-columns: 36px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  column-gap: 12px;
   border: 1px solid var(--pr-line);
   border-radius: var(--pr-radius-md);
-  padding: 10px 12px;
+  padding: 12px 14px;
+  overflow: hidden;
   background: var(--pr-white);
   transition: border-color var(--motion-normal) var(--motion-ease), transform var(--motion-normal) var(--motion-ease), box-shadow var(--motion-normal) var(--motion-ease);
 }
@@ -309,8 +317,8 @@ img {
 }
 
 .context-card__icon {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   display: grid;
   place-items: center;
   border-radius: 10px;
@@ -318,24 +326,61 @@ img {
   color: var(--pr-ultramarine);
 }
 
+.context-card-slot {
+  position: relative;
+  min-width: 0;
+  height: 88px;
+}
+
+.context-card-slot > .context-card { width: 100%; }
+
+.context-card--weather {
+  grid-column: auto;
+  align-items: center;
+}
+
 .context-card--weather .context-card__icon { background: #FFF6D8; color: #986900; }
 .context-card--holiday .context-card__icon { background: var(--pr-soft-done); color: var(--pr-lavender); }
 .context-card--focus .context-card__icon { background: var(--pr-soft-progress); color: #4B7500; }
 
-.context-card > div:not(.context-card__skeleton) { min-width: 0; display: grid; gap: 3px; }
+.context-card__content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
 
-.context-card small,
-.context-card span {
+.context-card__label,
+.context-card__title,
+.context-card__meta {
+  min-width: 0;
   overflow: hidden;
-  color: var(--pr-muted);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.context-card strong { overflow: hidden; font-size: 13px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.context-card__label {
+  color: var(--pr-muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.context-card__title {
+  color: var(--pr-ink);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.context-card__meta {
+  color: var(--pr-muted);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.15;
+}
+
 .context-card__skeleton { display: grid; gap: 7px; }
 
 .context-card__skeleton span {
@@ -348,6 +393,101 @@ img {
 }
 
 .context-card__skeleton span:last-child { width: 58%; }
+
+.context-card__actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.context-card__actions button,
+.weather-city-picker button,
+.weather-city-results button {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.context-card__actions button {
+  height: 20px;
+  min-height: 20px;
+  border-radius: 999px;
+  padding: 0 7px;
+  background: var(--pr-soft-todo);
+  color: var(--pr-ultramarine);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.weather-city-picker {
+  display: grid;
+  grid-template-columns: minmax(70px, 1fr) auto auto;
+  gap: 3px;
+}
+
+.weather-city-picker input {
+  min-width: 0;
+  height: 26px;
+  border: 1px solid var(--pr-line-strong);
+  border-radius: 8px;
+  padding: 0 7px;
+  background: var(--pr-white);
+  font-size: 11px;
+}
+
+.weather-city-picker > button:not(.weather-city-picker__close) {
+  border-radius: 8px;
+  padding: 0 7px;
+  background: var(--pr-ultramarine);
+  color: var(--pr-white);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.weather-city-picker button:disabled { cursor: default; opacity: .55; }
+
+.weather-city-picker__close {
+  width: 26px;
+  border-radius: 8px;
+  background: var(--pr-soft-todo);
+  color: var(--pr-muted);
+  font-size: 18px !important;
+}
+
+.weather-city-results {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 8px;
+  left: 48px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  max-height: 120px;
+  border: 1px solid var(--pr-line);
+  border-radius: 9px;
+  padding: 4px;
+  overflow-y: auto;
+  background: var(--pr-white);
+  box-shadow: var(--pr-shadow-card);
+}
+
+.weather-city-results button {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  border-radius: 7px;
+  padding: 5px 7px;
+  background: #F4F6FA;
+  text-align: left;
+}
+
+.weather-city-results button:hover { background: var(--pr-soft-todo); }
+.weather-city-results strong { font-size: 10px; }
+.weather-city-results span { font-size: 9px; }
 
 .context-hint {
   grid-column: 1 / -1;
@@ -474,6 +614,8 @@ img {
 }
 
 @media (min-width: 768px) and (max-width: 1100px) {
+  .today-context { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
   .topbar {
     grid-template-columns: minmax(96px, auto) minmax(180px, 1fr) auto;
     gap: 10px;
@@ -1644,8 +1786,10 @@ img {
   }
 
   .context-card__icon { width: 28px; height: 28px; }
-  .context-card strong { font-size: 12px; }
-  .context-card span { font-size: 9px; }
+  .context-card__title { font-size: 12px; }
+  .context-card__label,
+  .context-card__meta { font-size: 9px; }
+  .weather-city-results { grid-template-columns: 1fr; }
 
   .success-alert {
     top: auto;

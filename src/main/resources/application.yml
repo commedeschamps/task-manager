@@ -26,9 +26,19 @@ spring:
 server:
   port: ${PORT:8080}
 
+app:
+  auth:
+    jwt-secret: ${JWT_SECRET}
+    access-ttl-minutes: ${JWT_ACCESS_TTL_MINUTES:15}
+    refresh-ttl-days: ${JWT_REFRESH_TTL_DAYS:14}
+    cookie-secure: ${AUTH_COOKIE_SECURE:true}
+    cookie-same-site: ${AUTH_COOKIE_SAME_SITE:None}
+
 external-api:
   timeout: 3s
   open-meteo:
     base-url: https://api.open-meteo.com
+  open-meteo-geocoding:
+    base-url: https://geocoding-api.open-meteo.com
   nager-date:
     base-url: https://date.nager.at

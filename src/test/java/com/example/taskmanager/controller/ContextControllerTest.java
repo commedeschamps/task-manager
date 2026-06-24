@@ -6,9 +6,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.taskmanager.dto.context.HolidayContextResponse;
+import com.example.taskmanager.dto.context.GeocodeContextResponse;
 import com.example.taskmanager.dto.context.WeatherContextResponse;
 import com.example.taskmanager.exception.GlobalExceptionHandler;
 import com.example.taskmanager.service.context.HolidayContextService;
+import com.example.taskmanager.service.context.GeocodingContextService;
 import com.example.taskmanager.service.context.WeatherContextService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,13 +31,17 @@ class ContextControllerTest {
     @Mock
     private HolidayContextService holidayContextService;
 
+    @Mock
+    private GeocodingContextService geocodingContextService;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
-        mockMvc = MockMvcBuilders.standaloneSetup(new ContextController(weatherContextService, holidayContextService))
+        mockMvc = MockMvcBuilders.standaloneSetup(
+                        new ContextController(weatherContextService, holidayContextService, geocodingContextService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setValidator(validator)
                 .build();
@@ -67,6 +73,32 @@ class ContextControllerTest {
                 .andExpect(jsonPath("$.country").value("KZ"))
                 .andExpect(jsonPath("$.available").value(false))
                 .andExpect(jsonPath("$.holidays").isEmpty());
+    }
+
+    @Test
+    void rejectsMissingAndInvalidWeatherCoordinates() throws Exception {
+        mockMvc.perform(get("/api/context/weather").param("lon", "76.8897"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/context/weather").param("lat", "91").param("lon", "181"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectsBlankGeocodeQuery() throws Exception {
+        mockMvc.perform(get("/api/context/geocode").param("q", "   "))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void exposesEmptyGeocodeResults() throws Exception {
+        when(geocodingContextService.search("Nowhere"))
+                .thenReturn(new GeocodeContextResponse(true, List.of()));
+
+        mockMvc.perform(get("/api/context/geocode").param("q", "Nowhere"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(true))
+                .andExpect(jsonPath("$.results").isEmpty());
     }
 
 }

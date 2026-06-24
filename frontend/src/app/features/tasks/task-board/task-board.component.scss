@@ -71,6 +71,36 @@
   align-items: center;
 }
 
+.topbar__user {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--pr-muted);
+}
+
+.topbar__user > span {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--pr-soft-todo);
+  color: var(--pr-ultramarine);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.topbar__user small {
+  max-width: 120px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .topbar__brand {
   min-width: 0;
   gap: 10px;

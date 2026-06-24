@@ -15,6 +15,9 @@
     <button class="sidebar__button sidebar__button--settings" type="button" aria-label="Настройки" title="Настройки" [class.sidebar__button--active]="isViewActive('settings')" [attr.aria-current]="isViewActive('settings') ? 'page' : null" (click)="selectView('settings')">
       <svg lucideSettings size="21" strokeWidth="1.9" aria-hidden="true"></svg>
     </button>
+    <button class="sidebar__button" type="button" aria-label="Выйти" title="Выйти" (click)="logout()">
+      <svg lucideLogOut size="21" strokeWidth="1.9" aria-hidden="true"></svg>
+    </button>
   </nav>
 
   <header class="topbar">
@@ -37,6 +40,11 @@
     </label>
 
     <div class="topbar__actions">
+
+      <div class="topbar__user" [title]="currentUser()?.username || ''" aria-label="Текущий пользователь">
+        <span>{{ (currentUser()?.username || 'U').charAt(0).toUpperCase() }}</span>
+        <small>{{ currentUser()?.username }}</small>
+      </div>
 
       <button class="btn topbar__quick" type="button" (click)="openCommandCenter()" aria-label="Быстрое действие">
         <span class="shortcut-key" aria-hidden="true">+</span>
@@ -148,42 +156,94 @@
         <section class="today-context" aria-label="Контекст сегодняшнего дня">
           <article class="context-card context-card--today">
             <span class="context-card__icon" aria-hidden="true"><svg lucideCalendarDays size="18" strokeWidth="2"></svg></span>
-            <div><small>Сегодня</small><strong>{{ todayContextLabel() }}</strong></div>
+            <div class="context-card__content">
+              <span class="context-card__label">Сегодня</span>
+              <strong class="context-card__title">{{ todayContextLabel() }}</strong>
+            </div>
           </article>
 
-          <article class="context-card context-card--weather" [class.context-card--loading]="weatherLoading()">
-            <span class="context-card__icon" aria-hidden="true"><svg lucideCloudSun size="18" strokeWidth="2"></svg></span>
-            @if (weatherLoading()) {
-              <div class="context-card__skeleton"><span></span><span></span></div>
-            } @else if (weatherBackendUnavailable()) {
-              <div><small>Контекст недоступен</small><strong>Backend не отвечает</strong><span>Задачи продолжают работать</span></div>
-            } @else if (weather()?.available) {
-              <div>
-                <small>Погода</small>
-                <strong>{{ weatherTemperatureLabel() }} · {{ weatherConditionLabel() }}</strong>
-                <span>{{ weather()?.precipitationProbability ?? 0 }}% осадков · {{ (weather()?.windSpeed ?? 0) | number:'1.0-1' }} м/с</span>
+          <div class="context-card-slot context-card-slot--weather">
+            <article class="context-card context-card--weather" [class.context-card--loading]="weatherLoading()">
+              <span class="context-card__icon" aria-hidden="true"><svg lucideCloudSun size="18" strokeWidth="2"></svg></span>
+              <div class="context-card__content">
+                <span class="context-card__label">Погода</span>
+                @switch (weatherState()) {
+                  @case ('idle') {
+                    <strong class="context-card__title">Показать прогноз рядом</strong>
+                    <div class="context-card__actions">
+                      <button type="button" aria-label="Разрешить геопозицию" (click)="requestLocation()">Разрешить</button>
+                      <button type="button" aria-label="Выбрать город" (click)="openCityPicker()">Город</button>
+                    </div>
+                  }
+                  @case ('requestingLocation') {
+                    <strong class="context-card__title">Определяем геопозицию...</strong>
+                    <span class="context-card__meta">Подождите несколько секунд</span>
+                  }
+                  @case ('loadingWeather') {
+                    <strong class="context-card__title">Загружаем прогноз...</strong>
+                    <span class="context-card__meta">Получаем актуальные данные</span>
+                  }
+                  @case ('locationDenied') {
+                    <strong class="context-card__title">Геопозиция отключена</strong>
+                    <span class="context-card__meta">Выберите город вручную</span>
+                    <div class="context-card__actions"><button type="button" aria-label="Выбрать город" (click)="openCityPicker()">Город</button></div>
+                  }
+                  @case ('locationUnavailable') {
+                    <strong class="context-card__title">Геопозиция недоступна</strong>
+                    <div class="context-card__actions">
+                      <button type="button" (click)="requestLocation()">Повторить</button>
+                      <button type="button" aria-label="Выбрать город" (click)="openCityPicker()">Город</button>
+                    </div>
+                  }
+                  @case ('manualCitySearch') {
+                    <strong class="context-card__title">Выбор города</strong>
+                    <form class="weather-city-picker" (submit)="$event.preventDefault(); searchCity()">
+                      <input type="search" name="city" autocomplete="address-level2" placeholder="Введите город" [ngModel]="cityQuery()" (ngModelChange)="cityQuery.set($event)">
+                      <button type="submit" [disabled]="citySearchLoading() || !cityQuery().trim()">{{ citySearchLoading() ? '...' : 'Найти' }}</button>
+                      <button class="weather-city-picker__close" type="button" aria-label="Закрыть выбор города" (click)="closeCityPicker()">×</button>
+                    </form>
+                    @if (citySearchMessage(); as message) { <span class="context-card__meta">{{ message }}</span> }
+                  }
+                  @case ('weatherReady') {
+                    <strong class="context-card__title">{{ weatherTemperatureLabel() }} · {{ weatherConditionLabel() }}</strong>
+                    <span class="context-card__meta">Осадки {{ weather()?.precipitationProbability ?? 0 }}% · Ветер {{ (weather()?.windSpeed ?? 0) | number:'1.0-1' }} м/с</span>
+                    <div class="context-card__actions">
+                      <button type="button" aria-label="Выбрать город" (click)="openCityPicker()">Город</button>
+                      <button type="button" (click)="resetWeatherLocation()">Сбросить</button>
+                    </div>
+                  }
+                  @case ('weatherUnavailable') {
+                    <strong class="context-card__title">Временно недоступна</strong>
+                    <span class="context-card__meta">Задачи продолжают работать</span>
+                  }
+                }
               </div>
-            } @else {
-              <div><small>Погода</small><strong>Временно недоступна</strong><span>Задачи продолжают работать</span></div>
+            </article>
+            @if (weatherState() === 'manualCitySearch' && cityResults().length) {
+              <div class="weather-city-results" aria-label="Найденные города">
+                @for (city of cityResults(); track city.name + city.country + city.latitude) {
+                  <button type="button" (click)="selectCity(city)"><strong>{{ city.name }}</strong><span>{{ city.country }}</span></button>
+                }
+              </div>
             }
-          </article>
+          </div>
 
           <article class="context-card context-card--holiday" [class.context-card--loading]="holidaysLoading()">
             <span class="context-card__icon" aria-hidden="true"><svg lucideCalendar size="18" strokeWidth="2"></svg></span>
             @if (holidaysLoading()) {
-              <div class="context-card__skeleton"><span></span><span></span></div>
+              <div class="context-card__content"><span class="context-card__label">Праздники</span><div class="context-card__skeleton"><span></span><span></span></div></div>
             } @else if (holidaysBackendUnavailable()) {
-              <div><small>Контекст недоступен</small><strong>Backend не отвечает</strong><span>Задачи продолжают работать</span></div>
+              <div class="context-card__content"><span class="context-card__label">Праздники</span><strong class="context-card__title">Backend не отвечает</strong><span class="context-card__meta">Задачи продолжают работать</span></div>
             } @else if (!holidays()?.available) {
-              <div><small>Праздники/выходные</small><strong>Временно недоступны</strong><span>Задачи продолжают работать</span></div>
+              <div class="context-card__content"><span class="context-card__label">Праздники</span><strong class="context-card__title">Временно недоступны</strong><span class="context-card__meta">Задачи продолжают работать</span></div>
             } @else {
-              <div><small>Праздники/выходные</small><strong>{{ holidayContextLabel() }}</strong><span>{{ taskCountLabel(nonWorkingCount()) }} на нерабочие дни</span></div>
+              <div class="context-card__content"><span class="context-card__label">Праздники</span><strong class="context-card__title">{{ holidayContextLabel() }}</strong><span class="context-card__meta">{{ taskCountLabel(nonWorkingCount()) }} на нерабочие дни</span></div>
             }
           </article>
 
           <article class="context-card context-card--focus">
             <span class="context-card__icon" aria-hidden="true"><svg lucideZap size="18" strokeWidth="2"></svg></span>
-            <div><small>Фокус</small><strong>{{ taskCountLabel(focusCount()) }} на сегодня</strong><span>{{ inProgressCount() }} сейчас в работе</span></div>
+            <div class="context-card__content"><span class="context-card__label">Фокус</span><strong class="context-card__title">{{ taskCountLabel(focusCount()) }} на сегодня</strong><span class="context-card__meta">{{ inProgressCount() }} сейчас в работе</span></div>
           </article>
 
           @if (outdoorWeatherRisk()) {

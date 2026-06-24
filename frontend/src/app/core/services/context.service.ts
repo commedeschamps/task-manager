@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, retry, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { HolidayContext, WeatherContext } from '../models/context.model';
+import { GeocodeContext, HolidayContext, WeatherContext } from '../models/context.model';
 
 @Injectable({ providedIn: 'root' })
 export class ContextService {
@@ -26,6 +26,13 @@ export class ContextService {
     return this.http.get<HolidayContext>(`${this.apiBaseUrl}/holidays`, { params }).pipe(
       timeout(5000),
       retry({ count: 1, delay: 500 })
+    );
+  }
+
+  geocode(query: string): Observable<GeocodeContext> {
+    const params = new HttpParams().set('q', query);
+    return this.http.get<GeocodeContext>(`${this.apiBaseUrl}/geocode`, { params }).pipe(
+      timeout(5000)
     );
   }
 }

@@ -1,10 +1,10 @@
 import { Component } from '@angular/core';
-import { TaskBoardComponent } from './features/tasks/task-board/task-board.component';
+import { RouterOutlet } from '@angular/router';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [TaskBoardComponent],
-  template: '<app-task-board />'
+  imports: [RouterOutlet],
+  template: '<router-outlet />'
 })
 export class AppComponent {}

@@ -2,6 +2,7 @@ import { A11yModule } from '@angular/cdk/a11y';
 import { OverlayModule } from '@angular/cdk/overlay';
 import { CommonModule } from '@angular/common';
 import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import {
   LucideActivity,
@@ -12,6 +13,7 @@ import {
   LucideCommand,
   LucideDownload,
   LucideInbox,
+  LucideLogOut,
   LucidePencil,
   LucidePlus,
   LucideSearch,
@@ -26,10 +28,12 @@ import {
 import { addDays, endOfWeek, format, isBefore, isWithinInterval, parseISO, startOfToday } from 'date-fns';
 import { ru } from 'date-fns/locale';
 import { Subject, debounceTime, distinctUntilChanged, forkJoin, takeUntil } from 'rxjs';
-import { Holiday, HolidayContext, WeatherContext } from '../../../core/models/context.model';
+import { GeocodeResult, Holiday, HolidayContext, WeatherContext } from '../../../core/models/context.model';
 import { BulkTaskPayload, CreateTaskPayload, StatusRailViewModel, Task, TaskPriority, TaskStatus, UpdateTaskPayload } from '../../../core/models/task.model';
 import { ContextService } from '../../../core/services/context.service';
 import { TaskService } from '../../../core/services/task.service';
+import { AuthService } from '../../../core/auth/auth.service';
+import { LocationRequestError, LocationService, SavedLocation } from '../../../core/location/location.service';
 import { DeleteConfirmDialogComponent } from '../delete-confirm-dialog/delete-confirm-dialog.component';
 import { EmptyStateComponent } from '../empty-state/empty-state.component';
 import { ErrorAlertComponent } from '../error-alert/error-alert.component';
@@ -45,6 +49,8 @@ type ActivityType = 'created' | 'updated' | 'deleted' | 'moved' | 'priority' | '
 type ActivityFilter = 'ALL' | 'created' | 'updated' | 'completed' | 'deleted';
 type ActivityRange = 'TODAY' | 'WEEK' | 'ALL';
 type CommandType = 'create' | 'view' | 'filter' | 'task' | 'status';
+type WeatherState = 'idle' | 'requestingLocation' | 'locationDenied' | 'locationUnavailable'
+  | 'loadingWeather' | 'weatherReady' | 'weatherUnavailable' | 'manualCitySearch';
 
 interface ErrorState {
   title: string;
@@ -141,6 +147,7 @@ const SETTINGS_STORAGE_KEY = 'task-manager:settings';
     LucideCommand,
     LucideDownload,
     LucideInbox,
+    LucideLogOut,
     LucidePencil,
     LucidePlus,
     LucideSearch,
@@ -163,10 +170,14 @@ const SETTINGS_STORAGE_KEY = 'task-manager:settings';
 export class TaskBoardComponent implements OnInit, OnDestroy {
   private readonly taskService = inject(TaskService);
   private readonly contextService = inject(ContextService);
+  private readonly locationService = inject(LocationService);
+  private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
   private successTimer?: ReturnType<typeof setTimeout>;
   private readonly destroy$ = new Subject<void>();
   private readonly searchInput$ = new Subject<string>();
   readonly statusMeta = STATUS_META;
+  readonly currentUser = this.authService.currentUser;
 
   @ViewChild('searchInput') private searchInput?: ElementRef<HTMLInputElement>;
   @ViewChild('commandInput') private commandInput?: ElementRef<HTMLInputElement>;
@@ -224,10 +235,25 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
   readonly lastUpdated = signal<Date | null>(null);
   readonly weather = signal<WeatherContext | null>(null);
   readonly holidays = signal<HolidayContext | null>(null);
-  readonly weatherLoading = signal(true);
+  readonly weatherState = signal<WeatherState>('idle');
+  readonly weatherLoading = computed(() => ['requestingLocation', 'loadingWeather'].includes(this.weatherState()));
   readonly holidaysLoading = signal(true);
   readonly weatherBackendUnavailable = signal(false);
   readonly holidaysBackendUnavailable = signal(false);
+  readonly cityQuery = signal('');
+  readonly cityResults = signal<GeocodeResult[]>([]);
+  readonly citySearchLoading = signal(false);
+  readonly citySearchMessage = signal<string | null>(null);
+
+  logout(): void {
+    this.authService.logout().subscribe({
+      next: () => void this.router.navigateByUrl('/auth'),
+      error: () => {
+        this.authService.clearSession();
+        void this.router.navigateByUrl('/auth');
+      }
+    });
+  }
 
   readonly quickFilters: QuickFilter[] = [
     { id: 'all', label: 'Все задачи', description: 'Полный список', status: 'ALL', date: 'ALL', priority: 'ALL' },
@@ -629,25 +655,17 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
   }
 
   loadContext(): void {
-    this.weatherLoading.set(true);
     this.holidaysLoading.set(true);
-    this.weatherBackendUnavailable.set(false);
     this.holidaysBackendUnavailable.set(false);
 
-    this.contextService.getWeather(43.2389, 76.8897)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (weather) => {
-          this.weather.set(weather);
-          this.weatherBackendUnavailable.set(false);
-          this.weatherLoading.set(false);
-        },
-        error: () => {
-          this.weather.set(this.weatherFallback());
-          this.weatherBackendUnavailable.set(true);
-          this.weatherLoading.set(false);
-        }
-      });
+    const savedLocation = this.locationService.getSavedLocation();
+    if (savedLocation) {
+      this.loadWeather(savedLocation);
+    } else {
+      this.weather.set(null);
+      this.weatherState.set('idle');
+      this.weatherBackendUnavailable.set(false);
+    }
 
     this.contextService.getHolidays('KZ', new Date().getFullYear())
       .pipe(takeUntil(this.destroy$))
@@ -666,6 +684,113 @@ export class TaskBoardComponent implements OnInit, OnDestroy {
           });
           this.holidaysBackendUnavailable.set(true);
           this.holidaysLoading.set(false);
+        }
+      });
+  }
+
+  requestLocation(): void {
+    this.weatherState.set('requestingLocation');
+    this.weatherBackendUnavailable.set(false);
+    this.locationService.getCurrentPosition()
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (coordinates) => {
+          const location: SavedLocation = {
+            latitude: coordinates.latitude,
+            longitude: coordinates.longitude,
+            label: 'Текущая геопозиция',
+            source: 'browser'
+          };
+          this.locationService.saveLocation(location);
+          this.loadWeather(location);
+        },
+        error: (error: unknown) => {
+          this.weather.set(null);
+          this.weatherState.set(error instanceof LocationRequestError && error.code === 'permissionDenied'
+            ? 'locationDenied'
+            : 'locationUnavailable');
+        }
+      });
+  }
+
+  openCityPicker(): void {
+    this.cityResults.set([]);
+    this.citySearchMessage.set(null);
+    this.weatherState.set('manualCitySearch');
+  }
+
+  closeCityPicker(): void {
+    this.cityResults.set([]);
+    this.citySearchMessage.set(null);
+    this.weatherState.set(this.weather()?.available ? 'weatherReady' : 'idle');
+  }
+
+  searchCity(): void {
+    const query = this.cityQuery().trim();
+    if (!query || this.citySearchLoading()) return;
+
+    this.citySearchLoading.set(true);
+    this.cityResults.set([]);
+    this.citySearchMessage.set(null);
+    this.contextService.geocode(query)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (response) => {
+          this.citySearchLoading.set(false);
+          if (!response.available) {
+            this.citySearchMessage.set('Поиск городов временно недоступен.');
+            return;
+          }
+          this.cityResults.set(response.results);
+          if (response.results.length === 0) {
+            this.citySearchMessage.set('Город не найден. Проверьте название.');
+          }
+        },
+        error: () => {
+          this.citySearchLoading.set(false);
+          this.citySearchMessage.set('Backend не отвечает. Задачи продолжают работать.');
+        }
+      });
+  }
+
+  selectCity(city: GeocodeResult): void {
+    const location: SavedLocation = {
+      latitude: city.latitude,
+      longitude: city.longitude,
+      label: `${city.name}, ${city.country}`,
+      source: 'city'
+    };
+    this.locationService.saveLocation(location);
+    this.cityQuery.set(city.name);
+    this.cityResults.set([]);
+    this.loadWeather(location);
+  }
+
+  resetWeatherLocation(): void {
+    this.locationService.clearLocation();
+    this.weather.set(null);
+    this.weatherBackendUnavailable.set(false);
+    this.cityQuery.set('');
+    this.cityResults.set([]);
+    this.citySearchMessage.set(null);
+    this.weatherState.set('idle');
+  }
+
+  private loadWeather(location: SavedLocation): void {
+    this.weatherState.set('loadingWeather');
+    this.weatherBackendUnavailable.set(false);
+    this.contextService.getWeather(location.latitude, location.longitude)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (weather) => {
+          this.weather.set(weather);
+          this.weatherBackendUnavailable.set(false);
+          this.weatherState.set(weather.available ? 'weatherReady' : 'weatherUnavailable');
+        },
+        error: () => {
+          this.weather.set(this.weatherFallback());
+          this.weatherBackendUnavailable.set(true);
+          this.weatherState.set('weatherUnavailable');
         }
       });
   }

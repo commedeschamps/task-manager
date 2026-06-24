@@ -10,6 +10,7 @@ Task Manager поддерживает полный жизненный цикл �
 - [Возможности](#возможности)
 - [Модель задачи](#модель-задачи)
 - [Backend API](#backend-api)
+- [Авторизация и безопасность](#авторизация-и-безопасность)
 - [Валидация и ошибки](#валидация-и-ошибки)
 - [База данных](#база-данных)
 - [Frontend и Pulse Rail UI](#frontend-и-pulse-rail-ui)
@@ -51,6 +52,13 @@ Task Manager поддерживает полный жизненный цикл �
 - Calendar с группировкой задач по срокам.
 - Activity со сводными метриками и локальной историей действий.
 - Command Palette и быстрые действия.
+
+### Приватные аккаунты
+
+- Регистрация и вход по username/password.
+- Короткоживущий JWT access token и rotation refresh token.
+- Каждый пользователь видит и изменяет только собственные задачи.
+- Logout инвалидирует серверный refresh token.
 
 ## Модель задачи
 
@@ -97,6 +105,41 @@ API доступен через два совместимых base path:
 - health check;
 - context endpoints для погоды и праздников.
 
+## Авторизация и безопасность
+
+Auth API расположен под `/api/auth`:
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| `POST` | `/api/auth/register` | Создать аккаунт и начать сессию |
+| `POST` | `/api/auth/login` | Войти |
+| `POST` | `/api/auth/refresh` | Выполнить rotation refresh token и получить новый access token |
+| `POST` | `/api/auth/logout` | Инвалидировать refresh token и очистить cookie |
+| `GET` | `/api/auth/me` | Получить текущего пользователя |
+
+Username хранится в lowercase и принимает только латинские буквы, цифры, точку, дефис и подчёркивание. Пароли хранятся только как BCrypt hash. JWT содержит `sub`, `username`, `role`, `iat` и `exp`, но не содержит пароль, refresh token или данные задач. Access token живёт 15 минут по умолчанию и хранится frontend в `sessionStorage`. Сырой refresh token доступен только backend и браузеру через `HttpOnly` cookie; в PostgreSQL сохраняется только SHA-256 hash. При каждом refresh токен заменяется, а повторное использование старого токена инвалидирует его цепочку.
+
+Все task endpoints требуют `Authorization: Bearer <accessToken>`. Поиск, фильтры, duplicate, bulk update, update и delete ограничены `user_id` текущего пользователя. Чужая задача возвращается как `404`, чтобы не раскрывать её существование.
+
+### Переменные окружения
+
+```env
+JWT_SECRET=<strong-random-secret>
+JWT_ACCESS_TTL_MINUTES=15
+JWT_REFRESH_TTL_DAYS=14
+AUTH_COOKIE_SECURE=true
+AUTH_COOKIE_SAME_SITE=None
+APP_CORS_ALLOWED_ORIGINS=https://task-manager-blush-xi.vercel.app
+```
+
+Сгенерировать секрет:
+
+```bash
+openssl rand -base64 64
+```
+
+Для локальной разработки установите `AUTH_COOKIE_SECURE=false` и `AUTH_COOKIE_SAME_SITE=Lax`. Реальные secrets не должны находиться в `.env.example`, frontend env или Vercel. Vercel получает только `BACKEND_API_URL`. CORS разрешает credentials только для явно перечисленных origins. CSRF session state отключён, потому что изменяющие задачи запросы используют Bearer token; refresh cookie ограничена auth path, `HttpOnly`, `Secure` в production и строгим CORS.
+
 ## Валидация и ошибки
 
 Backend валидирует входные данные на уровне DTO:
@@ -130,6 +173,10 @@ Backend валидирует входные данные на уровне DTO:
 1. Создание основной таблицы задач.
 2. Добавление тегов.
 3. Усиление constraints и добавление индексов.
+4. Создание пользователей.
+5. Создание hashed refresh tokens.
+6. Привязка существующих задач к отключённому legacy-пользователю и добавление обязательного owner.
+7. Миграция email-based аккаунтов на уникальные username и удаление устаревших auth-полей.
 
 Hibernate работает в режиме проверки схемы:
 
@@ -187,7 +234,9 @@ Activity screen содержит summary metrics, timeline, фильтры ак�
 
 ### Weather Context
 
-Backend получает погодные данные из внешнего API и возвращает frontend нормализованный ответ. UI отображает температуру, состояние погоды, вероятность осадков и fallback, если provider недоступен.
+Геопозиция браузера запрашивается только после явного нажатия пользователя. Координаты передаются backend исключительно в `GET /api/context/weather?lat=&lon=`, не сохраняются в PostgreSQL и не пишутся в обычные application logs. Выбранная локация живёт только в текущей browser session и может быть сброшена из weather card.
+
+Если пользователь не разрешил геопозицию, компактный city picker выполняет поиск через `GET /api/context/geocode?q=`. Open-Meteo Weather и Geocoding вызываются только через backend, не требуют API key и имеют graceful fallback: недоступность context API не блокирует работу с задачами.
 
 ### Holiday Context
 
@@ -214,11 +263,16 @@ Backend-тесты покрывают controller- и service-слои:
 - missing ID и enum errors;
 - service logic и mapping;
 - фильтрацию.
+- регистрацию, duplicate username, login и refresh rotation;
+- безопасную cookie-конфигурацию и logout revocation;
+- ownership и user-scoped bulk operations.
 
-Smoke test проверяет deployed или локальный backend по HTTP:
+Smoke test использует случайный username и проверяет deployed или локальный backend по HTTP:
 
 - health endpoint;
-- полный CRUD;
+- register, logout, login и Bearer access;
+- защищённый полный CRUD;
+- ответ `401` без access token;
 - validation response `400`;
 - missing ID response `404`.
 
@@ -238,7 +292,9 @@ rest-task/
 │   └── db/migration        # Flyway migrations
 ├── frontend/src/app/       # Angular frontend
 │   ├── core
-│   └── features/tasks
+│   └── features
+│       ├── auth
+│       └── tasks
 └── scripts                 # Dev и smoke-test scripts
 ```
 
